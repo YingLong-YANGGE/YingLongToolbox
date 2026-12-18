@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>YingLong.Shell</RootNamespace>
+    <AssemblyName>YingLongToolbox</AssemblyName>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <Platforms>x64</Platforms>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <WindowsPackageType>None</WindowsPackageType>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <AppxGeneratePriEnabled>false</AppxGeneratePriEnabled>
+    <LangVersion>14.0</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <CheckForOverflowUnderflow>false</CheckForOverflowUnderflow>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <NoWarn>$(NoWarn);CS8632</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
+    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
+    <PackageReference Include="System.Management" Version="11.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Microsoft.Windows.ApplicationModel.WindowsAppRuntime.Common\AutoInitialize.cs" />
+    <Compile Remove="Microsoft.Windows.Foundation.UndockedRegFreeWinRTCS\AutoInitialize.cs" />
+    <Compile Remove="Microsoft.Windows.Foundation.UndockedRegFreeWinRTCS\NativeMethods.cs" />
+    <Compile Remove="WinRT.YingLongToolboxGenericHelpers\GlobalVtableLookup.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="App.xbf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="MainWindow.xbf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Views\*.xbf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="ResourceAssets\YingLongToolbox.pri" Link="YingLongToolbox.pri" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

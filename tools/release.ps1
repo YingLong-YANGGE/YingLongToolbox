@@ -1,0 +1,247 @@
+# 应龙工具箱开源版本地出包脚本。
+# 流程：契约核对 → 构建外壳/服务 → 合并运行目录 → 可选签名 → 生成源码包
+#       → 标准安装版（Inno Setup，可选）→ 绿色免安装版 → 生成 SHA256。
+#
+# 默认不签名、不写桌面备份；需要签名时显式传入 -Sign，并准备自己的 PFX。
+# 内核 DLL 需提前构建，或通过 -KernelDllPath 指定。
+
+param(
+    [string]$Version = '1.0.0',
+    [string]$KernelDllPath = '',
+    [string]$DotNetPath = '',
+    [string]$InnoSetupCompiler = '',
+    [string]$BackupDirectory = '',
+    [switch]$Sign,
+    [switch]$SkipInstaller
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$build = Join-Path $root '_build'
+$stage = Join-Path $build 'stage'
+$dist = Join-Path $root 'dist'
+
+function Copy-Tree {
+    param([string]$Source, [string]$Destination, [string[]]$ExcludeDirs = @())
+
+    New-Item -ItemType Directory -Force -Path $Destination | Out-Null
+    foreach ($item in Get-ChildItem -LiteralPath $Source -Force) {
+        if ($item.PSIsContainer) {
+            if ($ExcludeDirs -contains $item.Name) { continue }
+            Copy-Tree -Source $item.FullName -Destination (Join-Path $Destination $item.Name) -ExcludeDirs $ExcludeDirs
+        } else {
+            Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $Destination $item.Name) -Force
+        }
+    }
+}
+
+function Resolve-DotNet {
+    if ($DotNetPath -and (Test-Path -LiteralPath $DotNetPath)) {
+        return $DotNetPath
+    }
+
+    $command = Get-Command dotnet -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+
+    $fallback = Join-Path $env:ProgramFiles 'dotnet\dotnet.exe'
+    if (Test-Path -LiteralPath $fallback) { return $fallback }
+
+    throw '未找到 dotnet，请安装 .NET SDK，或通过 -DotNetPath 指定 dotnet.exe。'
+}
+
+function Resolve-InnoSetupCompiler {
+    if ($InnoSetupCompiler -and (Test-Path -LiteralPath $InnoSetupCompiler)) {
+        return $InnoSetupCompiler
+    }
+
+    $command = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    if ($command) { return $command.Source }
+
+    $candidates = @(
+        (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+        (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+        (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+    )
+
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+    }
+
+    return $null
+}
+
+function Find-BuildOutput {
+    param([string]$ConfigurationRoot, [string]$OutputFileName)
+
+    if (-not (Test-Path -LiteralPath $ConfigurationRoot)) { return $null }
+
+    return Get-ChildItem -LiteralPath $ConfigurationRoot -Directory -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending |
+        ForEach-Object { Join-Path $_.FullName "win-x64\$OutputFileName" } |
+        Where-Object { Test-Path -LiteralPath $_ } |
+        Select-Object -First 1
+}
+
+$dotnet = Resolve-DotNet
+
+if (-not $KernelDllPath) {
+    $KernelDllPath = Join-Path $root 'rust\dist\YingLong.Core.dll'
+}
+if (-not (Test-Path -LiteralPath $KernelDllPath)) {
+    throw "缺少内核产物：$KernelDllPath。请先构建 Rust 内核，或通过 -KernelDllPath 指定 YingLong.Core.dll。"
+}
+
+if (Test-Path -LiteralPath $build) {
+    Remove-Item -LiteralPath $build -Recurse -Force
+}
+New-Item -ItemType Directory -Force -Path $stage, (Join-Path $build 'source'), (Join-Path $build 'green'), $dist | Out-Null
+
+Write-Output '[1/7] 契约核对'
+& (Join-Path $root 'tools\check-contract.ps1') -Dll $KernelDllPath -ShellDir (Join-Path $root 'shell\YingLongToolbox') -RequireAll
+if ($LASTEXITCODE -ne 0) { throw '契约核对失败，停止出包' }
+
+Write-Output '[2/7] 构建外壳与服务'
+& $dotnet build (Join-Path $root 'shell\YingLongToolbox\YingLongToolbox.csproj') -c Release -p:Platform=x64 | Select-Object -Last 5
+if ($LASTEXITCODE -ne 0) { throw '外壳构建失败' }
+
+& $dotnet build (Join-Path $root 'service\YingLongService\YingLongService.csproj') -c Release -p:Platform=x64 | Select-Object -Last 5
+if ($LASTEXITCODE -ne 0) { throw '服务构建失败' }
+
+$shellExe = Find-BuildOutput `
+    -ConfigurationRoot (Join-Path $root 'shell\YingLongToolbox\bin\x64\Release') `
+    -OutputFileName 'YingLongToolbox.exe'
+$serviceExe = Find-BuildOutput `
+    -ConfigurationRoot (Join-Path $root 'service\YingLongService\bin\x64\Release') `
+    -OutputFileName 'YingLongService.exe'
+
+if (-not $shellExe) { throw '找不到外壳构建输出 YingLongToolbox.exe' }
+if (-not $serviceExe) { throw '找不到服务构建输出 YingLongService.exe' }
+
+$shellOut = Split-Path -Parent $shellExe
+$svcOut = Split-Path -Parent $serviceExe
+
+Write-Output '[3/7] 合并运行目录'
+Copy-Item -Path (Join-Path $shellOut '*') -Destination $stage -Recurse -Force
+Get-ChildItem -LiteralPath $stage -Recurse -File -Filter '*.pdb' | Remove-Item -Force
+
+foreach ($name in @('YingLongService.exe', 'YingLongService.dll', 'YingLongService.deps.json', 'YingLongService.runtimeconfig.json')) {
+    $sourceFile = Join-Path $svcOut $name
+    if (Test-Path -LiteralPath $sourceFile) {
+        Copy-Item -LiteralPath $sourceFile -Destination (Join-Path $stage $name) -Force
+    }
+}
+Copy-Item -LiteralPath $KernelDllPath -Destination (Join-Path $stage 'YingLong.Core.dll') -Force
+
+if ($Sign) {
+    Write-Output '[4/7] 签名（内核 / 外壳 / 服务）'
+    . (Join-Path $root 'tools\sign.ps1')
+    if (-not (Test-YingLongSigningConfigured)) {
+        throw '已指定 -Sign，但证书、密码或 signtool 未配置完整。'
+    }
+
+    foreach ($name in @('YingLongToolbox.exe', 'YingLongToolbox.dll', 'YingLongService.exe', 'YingLongService.dll', 'YingLong.Core.dll')) {
+        $file = Join-Path $stage $name
+        if (Test-Path -LiteralPath $file) {
+            Sign-YingLongFile $file
+        }
+    }
+} else {
+    Write-Output '[4/7] 未指定 -Sign，跳过代码签名'
+}
+
+Write-Output '[5/7] 生成源码包'
+$srcRoot = Join-Path $build "source\应龙工具箱-$Version-源码"
+New-Item -ItemType Directory -Force -Path $srcRoot | Out-Null
+
+$rootFiles = @(
+    'README.md',
+    'LICENSE',
+    'CHANGELOG.md',
+    'CONTRIBUTING.md',
+    '开源说明.md',
+    '.gitignore'
+)
+foreach ($name in $rootFiles) {
+    $file = Join-Path $root $name
+    if (Test-Path -LiteralPath $file) {
+        Copy-Item -LiteralPath $file -Destination (Join-Path $srcRoot $name) -Force
+    }
+}
+
+Copy-Tree (Join-Path $root 'docs') (Join-Path $srcRoot 'docs') @()
+Copy-Tree (Join-Path $root 'contracts') (Join-Path $srcRoot 'contracts') @()
+Copy-Tree (Join-Path $root 'installer') (Join-Path $srcRoot 'installer') @('Output', 'output')
+Copy-Tree (Join-Path $root 'tools') (Join-Path $srcRoot 'tools') @('signing', '__pycache__')
+Copy-Tree (Join-Path $root 'rust\apps') (Join-Path $srcRoot 'rust\apps') @('target')
+Copy-Item -LiteralPath (Join-Path $root 'rust\Cargo.toml') -Destination (Join-Path $srcRoot 'rust\Cargo.toml') -Force
+if (Test-Path -LiteralPath (Join-Path $root 'rust\Cargo.lock')) {
+    Copy-Item -LiteralPath (Join-Path $root 'rust\Cargo.lock') -Destination (Join-Path $srcRoot 'rust\Cargo.lock') -Force
+}
+Copy-Tree (Join-Path $root 'shell\YingLongToolbox') (Join-Path $srcRoot 'shell\YingLongToolbox') @('bin', 'obj', '.vs')
+Copy-Tree (Join-Path $root 'service\YingLongService') (Join-Path $srcRoot 'service\YingLongService') @('bin', 'obj', '.vs')
+
+$leakedSecrets = Get-ChildItem -LiteralPath $srcRoot -Recurse -File -Force -ErrorAction SilentlyContinue |
+    Where-Object {
+        $_.Extension -in '.pfx', '.p12', '.key' -or
+        $_.Name -eq 'pfx-password.txt'
+    }
+if ($leakedSecrets) {
+    $leakedSecrets | ForEach-Object { Write-Error "源码包包含禁止分发的签名文件：$($_.FullName)" }
+    throw '源码包敏感文件检查失败，已停止打包。'
+}
+
+$sourceZip = Join-Path $build "source\应龙工具箱-$Version-源码.zip"
+Compress-Archive -LiteralPath $srcRoot -DestinationPath $sourceZip -CompressionLevel Optimal -Force
+
+$installer = $null
+if (-not $SkipInstaller) {
+    Write-Output '[6/7] 生成标准安装版'
+    $iscc = Resolve-InnoSetupCompiler
+    if (-not $iscc) {
+        throw '未找到 Inno Setup 6。请安装 Inno Setup，通过 -InnoSetupCompiler 指定 ISCC.exe，或加 -SkipInstaller 只生成绿色版。'
+    }
+
+    & $iscc "/DMyVersion=$Version" '/DIncludeSource' (Join-Path $root 'installer\yinglong.iss')
+    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 编译失败' }
+
+    $installer = Join-Path $dist "应龙工具箱-$Version-标准安装版.exe"
+    if (-not (Test-Path -LiteralPath $installer)) { throw "标准安装版未生成：$installer" }
+
+    if ($Sign) {
+        Sign-YingLongFile $installer
+    }
+} else {
+    Write-Output '[6/7] 已指定 -SkipInstaller，跳过安装器'
+}
+
+Write-Output '生成绿色免安装版'
+$greenRoot = Join-Path $build "green\应龙工具箱-$Version-绿色免安装版"
+New-Item -ItemType Directory -Force -Path $greenRoot | Out-Null
+Copy-Item -Path (Join-Path $stage '*') -Destination $greenRoot -Recurse -Force
+$greenZip = Join-Path $dist "应龙工具箱-$Version-绿色免安装版.zip"
+Compress-Archive -LiteralPath $greenRoot -DestinationPath $greenZip -CompressionLevel Optimal -Force
+
+Write-Output '[7/7] 校验与输出'
+$artifacts = @($greenZip)
+if ($installer) { $artifacts += $installer }
+
+$hashFile = Join-Path $dist "应龙工具箱-$Version-SHA256.txt"
+$lines = foreach ($file in $artifacts) {
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    "$hash *$([IO.Path]::GetFileName($file))"
+}
+$lines | Set-Content -LiteralPath $hashFile -Encoding utf8
+
+if ($BackupDirectory) {
+    $backup = Join-Path $BackupDirectory "应龙工具箱-$Version"
+    New-Item -ItemType Directory -Force -Path $backup | Out-Null
+    Copy-Item -LiteralPath ($artifacts + $hashFile) -Destination $backup -Force
+    Write-Output "已备份到：$backup"
+}
+
+foreach ($file in $artifacts) {
+    $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+    Write-Output ("{0}  {1:N1} MB  {2}" -f (Split-Path -Leaf $file), ((Get-Item -LiteralPath $file).Length / 1MB), $hash)
+}
+Write-Output "SHA256 文件：$hashFile"
+Write-Output '出包完成'

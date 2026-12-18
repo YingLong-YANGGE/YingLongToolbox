@@ -1,0 +1,13 @@
+[package]
+name = "yinglong"
+version = "1.0.0"
+edition = "2021"
+description = "应龙工具箱内核（Rust cdylib）"
+
+[lib]
+name = "yinglong_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+# 刻意零依赖：内核只直连系统 DLL（kernel32 / advapi32 / shell32 / ...），
+# 不让网络和第三方 crate 卡住编译链路。

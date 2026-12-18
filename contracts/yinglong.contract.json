@@ -1,0 +1,442 @@
+{
+  "contract": "YingLong.Core",
+  "contractVersion": 100,
+  "appVersion": "1.0.0",
+  "callingConvention": "cdecl",
+  "statusCodes": {
+    "0": "Ok",
+    "1": "Error",
+    "2": "ElevationRequired",
+    "3": "Unsupported",
+    "4": "InvalidArgument"
+  },
+  "notes": "唯一事实来源：新增 YL_* 导出先改这里；status 由 tools\\check-contract.ps1 对照内核实际导出与外壳 P/Invoke。",
+  "exports": [
+    {
+      "name": "YL_GetVersion",
+      "sig": "int32_t YL_GetVersion(void)",
+      "group": "sysinfo",
+      "status": "done"
+    },
+    {
+      "name": "YL_IsElevated",
+      "sig": "int32_t YL_IsElevated(void)",
+      "group": "sysinfo",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetFirmwareType",
+      "sig": "int32_t YL_GetFirmwareType(void)",
+      "group": "sysinfo",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetLastMessage",
+      "sig": "const uint16_t* YL_GetLastMessage(void)",
+      "group": "core",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetMemoryInfo",
+      "sig": "int32_t YL_GetMemoryInfo(uint64_t* total, uint64_t* available)",
+      "group": "sysinfo",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetUptimeSeconds",
+      "sig": "int32_t YL_GetUptimeSeconds(uint64_t* seconds)",
+      "group": "sysinfo",
+      "status": "done"
+    },
+    {
+      "name": "YL_Shutdown",
+      "sig": "int32_t YL_Shutdown(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_Restart",
+      "sig": "int32_t YL_Restart(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_AdvancedRestart",
+      "sig": "int32_t YL_AdvancedRestart(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_OpenFirmwareSettings",
+      "sig": "int32_t YL_OpenFirmwareSettings(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_Hibernate",
+      "sig": "int32_t YL_Hibernate(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_Sleep",
+      "sig": "int32_t YL_Sleep(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListPowerSchemes",
+      "sig": "int32_t YL_ListPowerSchemes(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetPowerSchemesJson",
+      "sig": "const uint8_t* YL_GetPowerSchemesJson(void)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetActivePowerScheme",
+      "sig": "int32_t YL_SetActivePowerScheme(const wchar_t* guid)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetPowerTimeouts",
+      "sig": "int32_t YL_GetPowerTimeouts(uint32_t* acVideo, uint32_t* dcVideo, uint32_t* acSleep, uint32_t* dcSleep)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetPowerTimeouts",
+      "sig": "int32_t YL_SetPowerTimeouts(uint32_t acVideo, uint32_t dcVideo, uint32_t acSleep, uint32_t dcSleep)",
+      "group": "power",
+      "status": "done"
+    },
+    {
+      "name": "YL_EnableTimeSync",
+      "sig": "int32_t YL_EnableTimeSync(void)",
+      "group": "time",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetTimeSyncStart",
+      "sig": "int32_t YL_SetTimeSyncStart(int32_t start)",
+      "group": "time",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetDesktopIconsVisible",
+      "sig": "int32_t YL_GetDesktopIconsVisible(void)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetDesktopIconsVisible",
+      "sig": "int32_t YL_SetDesktopIconsVisible(int32_t visible)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_RepairShellIcons",
+      "sig": "int32_t YL_RepairShellIcons(int32_t flags)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_RestartExplorer",
+      "sig": "int32_t YL_RestartExplorer(void)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_LockWorkstation",
+      "sig": "int32_t YL_LockWorkstation(void)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_OpenTaskManager",
+      "sig": "int32_t YL_OpenTaskManager(void)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_OpenDeviceManager",
+      "sig": "int32_t YL_OpenDeviceManager(void)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_OpenSettingsPage",
+      "sig": "int32_t YL_OpenSettingsPage(const wchar_t* page)",
+      "group": "desktop",
+      "status": "done"
+    },
+    {
+      "name": "YL_FlushDnsCache",
+      "sig": "int32_t YL_FlushDnsCache(void)",
+      "group": "network",
+      "status": "done"
+    },
+    {
+      "name": "YL_ResetNetworkStack",
+      "sig": "int32_t YL_ResetNetworkStack(void)",
+      "group": "network",
+      "status": "done"
+    },
+    {
+      "name": "YL_TestNetwork",
+      "sig": "int32_t YL_TestNetwork(void)",
+      "group": "network",
+      "status": "done"
+    },
+    {
+      "name": "YL_RunNetworkCheck",
+      "sig": "int32_t YL_RunNetworkCheck(void)",
+      "group": "network",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetNetCheckJson",
+      "sig": "const uint8_t* YL_GetNetCheckJson(void)",
+      "group": "network",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListNetworkAdapters",
+      "sig": "int32_t YL_ListNetworkAdapters(void)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetNetworkAdaptersJson",
+      "sig": "const uint8_t* YL_GetNetworkAdaptersJson(void)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetAdapterDns",
+      "sig": "int32_t YL_SetAdapterDns(const wchar_t* alias, const wchar_t* servers)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetHostsFile",
+      "sig": "int32_t YL_GetHostsFile(void)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetHostsText",
+      "sig": "const wchar_t* YL_GetHostsText(void)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetHostsFile",
+      "sig": "int32_t YL_SetHostsFile(const wchar_t* text)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetProxySettings",
+      "sig": "int32_t YL_GetProxySettings(int32_t* enabled, wchar_t* server, int32_t serverChars, wchar_t* bypass, int32_t bypassChars)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetProxySettings",
+      "sig": "int32_t YL_SetProxySettings(int32_t enabled, const wchar_t* server, const wchar_t* bypass)",
+      "group": "netplus",
+      "status": "done"
+    },
+    {
+      "name": "YL_RunHealthCheck",
+      "sig": "int32_t YL_RunHealthCheck(void)",
+      "group": "health",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetHealthJson",
+      "sig": "const uint8_t* YL_GetHealthJson(void)",
+      "group": "health",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListTweaks",
+      "sig": "int32_t YL_ListTweaks(void)",
+      "group": "tweaks",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetTweaksJson",
+      "sig": "const uint8_t* YL_GetTweaksJson(void)",
+      "group": "tweaks",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetTweak",
+      "sig": "int32_t YL_SetTweak(const char* id, int32_t on)",
+      "group": "tweaks",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListServices",
+      "sig": "int32_t YL_ListServices(void)",
+      "group": "services",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetServicesJson",
+      "sig": "const uint8_t* YL_GetServicesJson(void)",
+      "group": "services",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetServiceStart",
+      "sig": "int32_t YL_SetServiceStart(const char* name, int32_t startType)",
+      "group": "services",
+      "status": "done"
+    },
+    {
+      "name": "YL_ControlService",
+      "sig": "int32_t YL_ControlService(const char* name, int32_t start)",
+      "group": "services",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListProcesses",
+      "sig": "int32_t YL_ListProcesses(void)",
+      "group": "procs",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetProcessesJson",
+      "sig": "const uint8_t* YL_GetProcessesJson(void)",
+      "group": "procs",
+      "status": "done"
+    },
+    {
+      "name": "YL_KillProcess",
+      "sig": "int32_t YL_KillProcess(uint32_t pid)",
+      "group": "procs",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListStartupItems",
+      "sig": "int32_t YL_ListStartupItems(void)",
+      "group": "startup",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetStartupItemsJson",
+      "sig": "const uint8_t* YL_GetStartupItemsJson(void)",
+      "group": "startup",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetStartupItemEnabled",
+      "sig": "int32_t YL_SetStartupItemEnabled(const char* itemId, int32_t enabled)",
+      "group": "startup",
+      "status": "done"
+    },
+    {
+      "name": "YL_ListScheduledTasks",
+      "sig": "int32_t YL_ListScheduledTasks(void)",
+      "group": "tasks",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetScheduledTasksJson",
+      "sig": "const uint8_t* YL_GetScheduledTasksJson(void)",
+      "group": "tasks",
+      "status": "done"
+    },
+    {
+      "name": "YL_SetScheduledTaskEnabled",
+      "sig": "int32_t YL_SetScheduledTaskEnabled(const char* path, int32_t enabled)",
+      "group": "tasks",
+      "status": "done"
+    },
+    {
+      "name": "YL_RunScheduledTask",
+      "sig": "int32_t YL_RunScheduledTask(const char* path)",
+      "group": "tasks",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetBatteryInfo",
+      "sig": "int32_t YL_GetBatteryInfo(int32_t* present, int32_t* percent, int32_t* acOnline, int32_t* charging, uint32_t* designedMwh, uint32_t* fullMwh, uint32_t* remainMwh, uint32_t* cycleCount)",
+      "group": "battery",
+      "status": "done"
+    },
+    {
+      "name": "YL_TrayAddIcon",
+      "sig": "int32_t YL_TrayAddIcon(int32_t id, const wchar_t* tip)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TrayAddIconEx",
+      "sig": "int32_t YL_TrayAddIconEx(int32_t id, const wchar_t* tip, const wchar_t* iconPath)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TrayAddIconHidden",
+      "sig": "int32_t YL_TrayAddIconHidden(int32_t id, const wchar_t* tip, const wchar_t* iconPath)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TrayRemoveIcon",
+      "sig": "int32_t YL_TrayRemoveIcon(int32_t id)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TrayRemoveAll",
+      "sig": "int32_t YL_TrayRemoveAll(void)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TraySetCallback",
+      "sig": "int32_t YL_TraySetCallback(void* callback)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TraySetTip",
+      "sig": "int32_t YL_TraySetTip(int32_t id, const wchar_t* tip)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_TrayNotify",
+      "sig": "int32_t YL_TrayNotify(int32_t id, const wchar_t* title, const wchar_t* text, int32_t kind, const wchar_t* actionIconPath)",
+      "group": "tray",
+      "status": "done"
+    },
+    {
+      "name": "YL_AutoRepairHealth",
+      "sig": "int32_t YL_AutoRepairHealth(int32_t flags)",
+      "group": "health",
+      "status": "done"
+    },
+    {
+      "name": "YL_GetAutoRepairJson",
+      "sig": "const uint8_t* YL_GetAutoRepairJson(void)",
+      "group": "health",
+      "status": "done"
+    },
+    {
+      "name": "YL_RepairUpdateComponents",
+      "sig": "int32_t YL_RepairUpdateComponents(void)",
+      "group": "update",
+      "status": "done"
+    }
+  ]
+}

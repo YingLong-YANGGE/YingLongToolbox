@@ -1,0 +1,52 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.DotSettings.user
+
+# Rust
+target/
+**/target/
+
+# 构建、发布和安装包输出
+_build/
+dist/
+artifacts/
+publish/
+installer/Output/
+installer/output/
+*.nupkg
+*.snupkg
+
+# 日志和临时文件
+*.log
+logs/
+*.tmp
+*.bak
+*.cache
+
+# 测试结果
+TestResults/
+coverage/
+coverage-report/
+
+# 本地签名证书与密码
+tools/signing/*
+!tools/signing/README.md
+
+# 其他本地敏感配置
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*password*.txt
+
+# Windows / macOS
+Thumbs.db
+desktop.ini
+.DS_Store
