@@ -6,7 +6,7 @@
 # 内核 DLL 需提前构建，或通过 -KernelDllPath 指定。
 
 param(
-    [string]$Version = '1.0.0',
+    [string]$Version = '2.2.0',
     [string]$KernelDllPath = '',
     [string]$DotNetPath = '',
     [string]$InnoSetupCompiler = '',
@@ -192,6 +192,8 @@ if ($leakedSecrets) {
 
 $sourceZip = Join-Path $build "source\应龙工具箱-$Version-源码.zip"
 Compress-Archive -LiteralPath $srcRoot -DestinationPath $sourceZip -CompressionLevel Optimal -Force
+$sourceZipDist = Join-Path $dist (Split-Path -Leaf $sourceZip)
+Copy-Item -LiteralPath $sourceZip -Destination $sourceZipDist -Force
 
 $installer = $null
 if (-not $SkipInstaller) {
@@ -222,8 +224,8 @@ $greenZip = Join-Path $dist "应龙工具箱-$Version-绿色免安装版.zip"
 Compress-Archive -LiteralPath $greenRoot -DestinationPath $greenZip -CompressionLevel Optimal -Force
 
 Write-Output '[7/7] 校验与输出'
-$artifacts = @($greenZip)
-if ($installer) { $artifacts += $installer }
+$artifacts = @($greenZip, $sourceZipDist)
+if ($installer) { $artifacts = @($installer) + $artifacts }
 
 $hashFile = Join-Path $dist "应龙工具箱-$Version-SHA256.txt"
 $lines = foreach ($file in $artifacts) {

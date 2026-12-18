@@ -2,7 +2,7 @@
 ; 由 tools\release.ps1 调用；标准安装版额外定义 IncludeSource 以打包全部源码。
 
 #ifndef MyVersion
-  #define MyVersion "1.0.0"
+  #define MyVersion "2.2.0"
 #endif
 
 #define MyAppName "应龙工具箱"

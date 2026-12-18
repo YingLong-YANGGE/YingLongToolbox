@@ -49,7 +49,7 @@ internal static class SystemReportService
 		sb.AppendLine("# 应龙工具箱系统体检报告");
 		sb.AppendLine();
 		sb.AppendLine($"- 生成时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-		sb.AppendLine($"- 应龙工具箱版本：{(string.IsNullOrWhiteSpace(appVersion) ? "1.0.0" : appVersion)}");
+		sb.AppendLine($"- 应龙工具箱版本：{(string.IsNullOrWhiteSpace(appVersion) ? "2.2.0" : appVersion)}");
 		sb.AppendLine();
 		sb.AppendLine("## 系统概况");
 		sb.AppendLine();
