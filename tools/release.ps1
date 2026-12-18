@@ -11,6 +11,8 @@ param(
     [string]$DotNetPath = '',
     [string]$InnoSetupCompiler = '',
     [string]$BackupDirectory = '',
+    [string]$ManualPdfPath = '',
+    [string]$QuickStartPath = '',
     [switch]$Sign,
     [switch]$AllowUnsignedKernel,
     [switch]$SkipInstaller
@@ -21,6 +23,13 @@ $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root '_build'
 $stage = Join-Path $build 'stage'
 $dist = Join-Path $root 'dist'
+
+if (-not $ManualPdfPath) {
+    $ManualPdfPath = Join-Path $root "docs\manual\应龙工具箱-$Version-使用手册.pdf"
+}
+if (-not $QuickStartPath) {
+    $QuickStartPath = Join-Path $root 'docs\快速使用说明.txt'
+}
 
 if ($Sign -and $AllowUnsignedKernel) {
     throw '官方签名构建不能同时指定 -AllowUnsignedKernel。'
@@ -89,6 +98,60 @@ function Find-BuildOutput {
         ForEach-Object { Join-Path $_.FullName "win-x64\$OutputFileName" } |
         Where-Object { Test-Path -LiteralPath $_ } |
         Select-Object -First 1
+}
+
+function New-InstallerDocumentBundle {
+    param(
+        [string]$InstallerPath,
+        [string]$Version,
+        [string]$ManualPdf,
+        [string]$QuickStart,
+        [string]$BuildRoot,
+        [string]$DistDirectory
+    )
+
+    foreach ($required in @($InstallerPath, $ManualPdf, $QuickStart)) {
+        if (-not (Test-Path -LiteralPath $required)) {
+            throw "安装版含文档 ZIP 缺少文件：$required"
+        }
+    }
+
+    $bundleStage = Join-Path $BuildRoot 'installer-bundle'
+    if (Test-Path -LiteralPath $bundleStage) {
+        Remove-Item -LiteralPath $bundleStage -Recurse -Force
+    }
+    New-Item -ItemType Directory -Force -Path $bundleStage | Out-Null
+
+    $bundleFiles = @(
+        (Copy-Item -LiteralPath $InstallerPath -Destination $bundleStage -PassThru),
+        (Copy-Item -LiteralPath $ManualPdf -Destination $bundleStage -PassThru),
+        (Copy-Item -LiteralPath $QuickStart -Destination $bundleStage -PassThru)
+    )
+
+    $checksumLines = foreach ($file in $bundleFiles) {
+        $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        "$hash *$($file.Name)"
+    }
+    $checksumLines | Set-Content -LiteralPath (Join-Path $bundleStage 'SHA256.txt') -Encoding utf8
+
+    $bundleZip = Join-Path $DistDirectory "应龙工具箱-$Version-安装版含文档.zip"
+    if (Test-Path -LiteralPath $bundleZip) {
+        Remove-Item -LiteralPath $bundleZip -Force
+    }
+    Compress-Archive -Path (Join-Path $bundleStage '*') -DestinationPath $bundleZip -CompressionLevel Optimal
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [System.IO.Compression.ZipFile]::OpenRead($bundleZip)
+    try {
+        $nestedEntry = $archive.Entries | Where-Object { $_.FullName -match '[\\/]' } | Select-Object -First 1
+        if ($nestedEntry) {
+            throw "安装版含文档 ZIP 不应包含顶层子目录：$($nestedEntry.FullName)"
+        }
+    } finally {
+        $archive.Dispose()
+    }
+
+    return $bundleZip
 }
 
 $dotnet = Resolve-DotNet
@@ -266,6 +329,25 @@ if (-not $SkipInstaller) {
     Write-Output '[6/7] 已指定 -SkipInstaller，跳过安装器'
 }
 
+$installerBundle = $null
+if ($installer) {
+    Write-Output '[6b/7] 生成安装版含文档 ZIP'
+    if ((Test-Path -LiteralPath $ManualPdfPath) -and (Test-Path -LiteralPath $QuickStartPath)) {
+        $installerBundle = New-InstallerDocumentBundle `
+            -InstallerPath $installer `
+            -Version $Version `
+            -ManualPdf $ManualPdfPath `
+            -QuickStart $QuickStartPath `
+            -BuildRoot $build `
+            -DistDirectory $dist
+        Write-Output "安装版含文档 ZIP：$installerBundle"
+    } elseif ($Sign) {
+        throw "官方签名构建缺少手册或快速说明：ManualPdf=$ManualPdfPath；QuickStart=$QuickStartPath"
+    } else {
+        Write-Warning "未找到手册或快速说明，跳过安装版含文档 ZIP：$ManualPdfPath"
+    }
+}
+
 Write-Output '生成绿色免安装版'
 $greenRoot = Join-Path $build "green\应龙工具箱-$Version-绿色免安装版"
 New-Item -ItemType Directory -Force -Path $greenRoot | Out-Null
@@ -274,8 +356,11 @@ $greenZip = Join-Path $dist "应龙工具箱-$Version-绿色免安装版.zip"
 Compress-Archive -LiteralPath $greenRoot -DestinationPath $greenZip -CompressionLevel Optimal -Force
 
 Write-Output '[7/7] 校验与输出'
-$artifacts = @($greenZip, $sourceZipDist)
-if ($installer) { $artifacts = @($installer) + $artifacts }
+$artifacts = @()
+if ($installer) { $artifacts += $installer }
+if ($installerBundle) { $artifacts += $installerBundle }
+$artifacts += $greenZip
+$artifacts += $sourceZipDist
 
 $hashFile = Join-Path $dist "应龙工具箱-$Version-SHA256.txt"
 $lines = foreach ($file in $artifacts) {
