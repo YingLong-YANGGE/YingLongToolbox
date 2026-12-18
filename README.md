@@ -49,18 +49,25 @@ Copy-Item rust\target\release\yinglong_core.dll rust\dist\YingLong.Core.dll -For
 
 ### 2. 构建外壳和服务
 
+如果使用自行编译且未签名的内核，需要显式打开开发构建放行开关：
+
 ```powershell
-dotnet build shell\YingLongToolbox\YingLongToolbox.csproj -c Release -p:Platform=x64
-dotnet build service\YingLongService\YingLongService.csproj -c Release -p:Platform=x64
+dotnet build shell\YingLongToolbox\YingLongToolbox.csproj -c Release -p:Platform=x64 -p:YingLongAllowUnsignedKernel=true
+dotnet build service\YingLongService\YingLongService.csproj -c Release -p:Platform=x64 -p:YingLongAllowUnsignedKernel=true
 ```
+
+官方签名构建不传该开关，并在构建后签名内核、外壳和服务。
 
 ### 3. 本地打包
 
 确认 `rust\dist\YingLong.Core.dll` 已存在后，可运行：
 
 ```powershell
-# 构建外壳、服务、源码包、安装器和绿色版；默认不签名、不写桌面备份
+# 源码/开发包：自动传入未签名内核放行开关，不用于官方 Release
 ./tools/release.ps1 -Version 1.0.0
+
+# 官方签名包：使用本机 tools/signing 中的证书，并执行内核加载自检
+./tools/release.ps1 -Version 1.0.0 -Sign
 
 # 未安装 Inno Setup 时，只生成绿色免安装版
 ./tools/release.ps1 -Version 1.0.0 -SkipInstaller
@@ -69,7 +76,9 @@ dotnet build service\YingLongService\YingLongService.csproj -c Release -p:Platfo
 ./tools/release.ps1 -KernelDllPath C:\path\YingLong.Core.dll -BackupDirectory C:\output
 ```
 
-只有显式传入 `-Sign` 时才会签名。签名证书、密码、`signtool.exe` 和期望的证书主题/指纹通过环境变量或本机 `tools\signing\` 目录提供；开源仓库不包含私钥和密码。
+`-Sign` 模式会签名内核、外壳、服务、安装器和卸载器，并运行 `YingLongToolbox.exe --verify-kernel-signature` 发布门禁。签名证书、密码、`signtool.exe` 和期望的证书主题/指纹通过环境变量或本机 `tools\signing\` 目录提供；开源仓库不包含私钥和密码。
+
+官方包使用项目自签名证书和固定指纹钉扎。由于它不是公共 CA 签发的代码签名证书，Windows SmartScreen 仍可能显示“未知发布者”，但程序内部的内核签名校验会按指纹和主题接受该证书。
 
 ## 文档
 

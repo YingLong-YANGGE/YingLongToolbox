@@ -41,9 +41,12 @@ cargo build --release --manifest-path rust\Cargo.toml
 外壳和服务：
 
 ```powershell
-dotnet build shell\YingLongToolbox\YingLongToolbox.csproj -c Release -p:Platform=x64
-dotnet build service\YingLongService\YingLongService.csproj -c Release -p:Platform=x64
+# 使用自行编译的未签名内核时，需要打开开发构建放行开关
+dotnet build shell\YingLongToolbox\YingLongToolbox.csproj -c Release -p:Platform=x64 -p:YingLongAllowUnsignedKernel=true
+dotnet build service\YingLongService\YingLongService.csproj -c Release -p:Platform=x64 -p:YingLongAllowUnsignedKernel=true
 ```
+
+官方签名发布使用 `tools\release.ps1 -Sign`；不要在公开 Issue 或 PR 中提交 PFX、密码或本机私钥。
 
 当前工程仍包含历史警告。提交时应确保新增代码不引入编译错误，并尽量避免新增明显的警告。
 

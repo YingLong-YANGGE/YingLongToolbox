@@ -29,12 +29,20 @@
 - 卸载后仅清理目标命令位于当前安装目录内的开机启动值。
 - 卸载默认保留 `%LOCALAPPDATA%\YingLongToolbox` 用户数据。
 
+### 签名发布修订
+
+- 修复无签名开源包被外壳/服务的内核签名校验拦截、导致安装版和绿色版无法启动的问题。
+- 官方签名构建继续校验证书指纹与主题；固定指纹匹配时，不再要求自签名根证书预先进入每台电脑的受信任根存储。
+- 源码自行构建可通过 `YingLongAllowUnsignedKernel=true` 显式放行未签名内核；`tools\release.ps1` 的非签名模式会自动传入该开发开关。
+- `tools\release.ps1 -Sign` 会签名内核、外壳、服务、安装器和 Inno 卸载器，并在出包前执行 `--verify-kernel-signature` 自检。
+- 签名版安装包和绿色包已在本机完成内核自检、UI 启动冒烟和覆盖安装验证。
+
 ### 构建与发布边界
 
 - 外壳和服务可通过 .NET SDK 直接构建，Rust 内核可通过 Cargo 构建。
-- `tools\release.ps1` 已通用化：默认不签名、不写固定桌面备份；支持 `-SkipInstaller`、`-KernelDllPath`、`-BackupDirectory` 等参数。
-- 只有显式传入 `-Sign` 时才使用本机证书签名；开源仓库不包含 PFX 私钥和密码。
+- `tools\release.ps1` 已通用化：支持 `-Sign`、`-SkipInstaller`、`-KernelDllPath`、`-BackupDirectory` 等参数。
+- 开源仓库不包含 PFX 私钥和密码；非签名本机构建仅用于开发验证，不作为官方 Release 资产。
 - 发布清单包含标准安装版、绿色免安装版、源码包和统一 SHA256 文件。
 - 已添加 `.gitignore`，排除 `bin`、`obj`、`target`、`_build`、`dist`、签名证书和密码文件。
 - 源码已发布到 GitHub：<https://github.com/YingLong-YANGGE/YingLongToolbox>。
-- 开源发布包默认未使用原作者代码签名证书，Windows 可能显示“未知发布者”。
+- 官方 Release 使用项目自签名证书；Windows SmartScreen 仍可能显示“未知发布者”，请结合 SHA256 校验。

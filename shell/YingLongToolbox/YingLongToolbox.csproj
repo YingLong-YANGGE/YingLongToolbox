@@ -23,6 +23,8 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <NoWarn>$(NoWarn);CS8632</NoWarn>
+    <YingLongAllowUnsignedKernel Condition="'$(YingLongAllowUnsignedKernel)' == ''">false</YingLongAllowUnsignedKernel>
+    <DefineConstants Condition="'$(YingLongAllowUnsignedKernel)' == 'true'">$(DefineConstants);YINGLONG_ALLOW_UNSIGNED_KERNEL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.2" />

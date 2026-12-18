@@ -19,6 +19,8 @@
     <NoWarn>$(NoWarn);SYSLIB0057</NoWarn>
     <ImplicitUsings>disable</ImplicitUsings>
     <PublishSingleFile>false</PublishSingleFile>
+    <YingLongAllowUnsignedKernel Condition="'$(YingLongAllowUnsignedKernel)' == ''">false</YingLongAllowUnsignedKernel>
+    <DefineConstants Condition="'$(YingLongAllowUnsignedKernel)' == 'true'">$(DefineConstants);YINGLONG_ALLOW_UNSIGNED_KERNEL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
   </ItemGroup>

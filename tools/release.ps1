@@ -12,6 +12,7 @@ param(
     [string]$InnoSetupCompiler = '',
     [string]$BackupDirectory = '',
     [switch]$Sign,
+    [switch]$AllowUnsignedKernel,
     [switch]$SkipInstaller
 )
 
@@ -20,6 +21,14 @@ $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root '_build'
 $stage = Join-Path $build 'stage'
 $dist = Join-Path $root 'dist'
+
+if ($Sign -and $AllowUnsignedKernel) {
+    throw '官方签名构建不能同时指定 -AllowUnsignedKernel。'
+}
+if (-not $Sign -and -not $AllowUnsignedKernel) {
+    $AllowUnsignedKernel = $true
+    Write-Warning '未指定 -Sign：本次为源码/开发构建，将显式放行未签名内核；产物不得作为官方 Release 上传。'
+}
 
 function Copy-Tree {
     param([string]$Source, [string]$Destination, [string[]]$ExcludeDirs = @())
@@ -101,10 +110,17 @@ Write-Output '[1/7] 契约核对'
 if ($LASTEXITCODE -ne 0) { throw '契约核对失败，停止出包' }
 
 Write-Output '[2/7] 构建外壳与服务'
-& $dotnet build (Join-Path $root 'shell\YingLongToolbox\YingLongToolbox.csproj') -c Release -p:Platform=x64 | Select-Object -Last 5
+$shellBuildArgs = @('build', (Join-Path $root 'shell\YingLongToolbox\YingLongToolbox.csproj'), '-c', 'Release', '-p:Platform=x64')
+$serviceBuildArgs = @('build', (Join-Path $root 'service\YingLongService\YingLongService.csproj'), '-c', 'Release', '-p:Platform=x64')
+if ($AllowUnsignedKernel) {
+    $shellBuildArgs += '-p:YingLongAllowUnsignedKernel=true'
+    $serviceBuildArgs += '-p:YingLongAllowUnsignedKernel=true'
+}
+
+& $dotnet @shellBuildArgs | Select-Object -Last 5
 if ($LASTEXITCODE -ne 0) { throw '外壳构建失败' }
 
-& $dotnet build (Join-Path $root 'service\YingLongService\YingLongService.csproj') -c Release -p:Platform=x64 | Select-Object -Last 5
+& $dotnet @serviceBuildArgs | Select-Object -Last 5
 if ($LASTEXITCODE -ne 0) { throw '服务构建失败' }
 
 $shellExe = Find-BuildOutput `
@@ -134,6 +150,8 @@ Copy-Item -LiteralPath $KernelDllPath -Destination (Join-Path $stage 'YingLong.C
 
 if ($Sign) {
     Write-Output '[4/7] 签名（内核 / 外壳 / 服务）'
+    $env:YINGLONG_EXPECT_THUMBPRINT = 'DFB5BE25C204248432CE9AA0F52968C032F67EC3'
+    $env:YINGLONG_EXPECT_SUBJECT = 'CN=应龙, O=YingLong'
     . (Join-Path $root 'tools\sign.ps1')
     if (-not (Test-YingLongSigningConfigured)) {
         throw '已指定 -Sign，但证书、密码或 signtool 未配置完整。'
@@ -142,12 +160,30 @@ if ($Sign) {
     foreach ($name in @('YingLongToolbox.exe', 'YingLongToolbox.dll', 'YingLongService.exe', 'YingLongService.dll', 'YingLong.Core.dll')) {
         $file = Join-Path $stage $name
         if (Test-Path -LiteralPath $file) {
-            Sign-YingLongFile $file
+            Sign-YingLongFile -Path $file -SkipTrustValidation
         }
     }
 } else {
-    Write-Output '[4/7] 未指定 -Sign，跳过代码签名'
+    Write-Output '[4/7] 未指定 -Sign，使用开发构建内核放行开关'
 }
+
+Write-Output '[4b/7] 内核加载签名自检'
+$signatureCheckExe = Join-Path $stage 'YingLongToolbox.exe'
+$signatureCheckResult = Join-Path $build 'kernel-signature-check.txt'
+if (Test-Path -LiteralPath $signatureCheckResult) {
+    Remove-Item -LiteralPath $signatureCheckResult -Force
+}
+$env:YINGLONG_SIGN_CHECK_RESULT_FILE = $signatureCheckResult
+$checkProcess = Start-Process -FilePath $signatureCheckExe -ArgumentList '--verify-kernel-signature' -Wait -PassThru
+$checkDetail = if (Test-Path -LiteralPath $signatureCheckResult) {
+    Get-Content -LiteralPath $signatureCheckResult -Raw
+} else {
+    "未生成自检结果文件，退出码 $($checkProcess.ExitCode)"
+}
+if ($checkProcess.ExitCode -ne 0) {
+    throw "内核加载签名自检失败（退出码 $($checkProcess.ExitCode)）：$checkDetail"
+}
+Write-Output "内核加载自检通过：$checkDetail"
 
 Write-Output '[5/7] 生成源码包'
 $srcRoot = Join-Path $build "source\应龙工具箱-$Version-源码"
@@ -203,14 +239,28 @@ if (-not $SkipInstaller) {
         throw '未找到 Inno Setup 6。请安装 Inno Setup，通过 -InnoSetupCompiler 指定 ISCC.exe，或加 -SkipInstaller 只生成绿色版。'
     }
 
-    & $iscc "/DMyVersion=$Version" '/DIncludeSource' (Join-Path $root 'installer\yinglong.iss')
+    $isccArgs = @("/DMyVersion=$Version", '/DIncludeSource')
+    if ($Sign) {
+        $signWrapper = Join-Path $root 'tools\sign-inno.ps1'
+        $powerShellExe = Join-Path $PSHOME 'pwsh.exe'
+        if (-not (Test-Path -LiteralPath $powerShellExe)) {
+            $powerShellExe = 'powershell.exe'
+        }
+        $innoQuote = '$q'
+        $signToolArg = '/SYingLongSign=' + $innoQuote + $powerShellExe + $innoQuote +
+            ' -NoProfile -ExecutionPolicy Bypass -File ' + $innoQuote + $signWrapper + $innoQuote + ' $f'
+        $isccArgs += '/DEnableYingLongSign'
+        $isccArgs += $signToolArg
+    }
+
+    & $iscc @isccArgs (Join-Path $root 'installer\yinglong.iss')
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup 编译失败' }
 
     $installer = Join-Path $dist "应龙工具箱-$Version-标准安装版.exe"
     if (-not (Test-Path -LiteralPath $installer)) { throw "标准安装版未生成：$installer" }
 
     if ($Sign) {
-        Sign-YingLongFile $installer
+        Sign-YingLongFile -Path $installer -SkipTrustValidation
     }
 } else {
     Write-Output '[6/7] 已指定 -SkipInstaller，跳过安装器'

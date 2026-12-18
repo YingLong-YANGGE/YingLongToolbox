@@ -13,7 +13,8 @@ param(
     [string]$Password = $(if ($env:YINGLONG_PFX_PASSWORD) { $env:YINGLONG_PFX_PASSWORD } else { '' }),
     [string]$ExpectedThumbprint = $(if ($env:YINGLONG_EXPECT_THUMBPRINT) { $env:YINGLONG_EXPECT_THUMBPRINT } else { '' }),
     [string]$ExpectedSubject = $(if ($env:YINGLONG_EXPECT_SUBJECT) { $env:YINGLONG_EXPECT_SUBJECT } else { '' }),
-    [string]$SigntoolPath = $(if ($env:SIGNTOOL_PATH) { $env:SIGNTOOL_PATH } else { '' })
+    [string]$SigntoolPath = $(if ($env:SIGNTOOL_PATH) { $env:SIGNTOOL_PATH } else { '' }),
+    [string]$TimestampUrl = $(if ($env:YINGLONG_TIMESTAMP_URL) { $env:YINGLONG_TIMESTAMP_URL } else { '' })
 )
 
 $script:YingLongSignRoot = Split-Path -Parent $PSScriptRoot
@@ -45,6 +46,7 @@ if (-not $SigntoolPath -or -not (Test-Path -LiteralPath $SigntoolPath)) {
     }
 }
 $script:Signtool = $SigntoolPath
+$script:TimestampUrl = $TimestampUrl
 
 function Test-YingLongSigningConfigured {
     return (Test-Path -LiteralPath $script:YingLongPfx) -and
@@ -71,7 +73,13 @@ function Sign-YingLongFile {
         throw "未找到 signtool.exe：请设置 SIGNTOOL_PATH，或安装 Windows SDK。"
     }
 
-    & $script:Signtool sign /fd SHA256 /f $script:YingLongPfx /p $script:YingLongPwd $Path | Out-Null
+    $signArguments = @('sign', '/fd', 'SHA256')
+    if (-not [string]::IsNullOrWhiteSpace($script:TimestampUrl)) {
+        $signArguments += @('/tr', $script:TimestampUrl, '/td', 'SHA256')
+    }
+    $signArguments += @('/f', $script:YingLongPfx, '/p', $script:YingLongPwd, $Path)
+
+    & $script:Signtool @signArguments | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "signtool sign 失败（$LASTEXITCODE）：$Path"
     }
