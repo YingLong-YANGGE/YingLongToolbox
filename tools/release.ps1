@@ -6,7 +6,7 @@
 # 内核 DLL 需提前构建，或通过 -KernelDllPath 指定。
 
 param(
-    [string]$Version = '2.2.0',
+    [string]$Version = '1.0.0',
     [string]$KernelDllPath = '',
     [string]$DotNetPath = '',
     [string]$InnoSetupCompiler = '',
