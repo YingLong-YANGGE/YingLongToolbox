@@ -12,6 +12,8 @@ public sealed class TrayMenuModel
 
 	public bool SeparateIcons { get; init; }
 
+	public IReadOnlyList<string> GroupOrder { get; init; } = new string[2] { "power", "system" };
+
 	public List<TrayToggleItem> Toggles { get; init; } = new List<TrayToggleItem>();
 
 	public List<TrayFooterItem> Footers { get; init; } = new List<TrayFooterItem>();

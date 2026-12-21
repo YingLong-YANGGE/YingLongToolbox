@@ -2,10 +2,12 @@ using System;
 using System.CodeDom.Compiler;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using WinRT;
@@ -23,23 +25,25 @@ public sealed class HubPageView : UserControl, IComponentConnector
 	{
 		public string LabelKey { get; }
 
+		public int DefaultIndex { get; }
+
 		public Func<FrameworkElement> Factory { get; }
 
-		public Button Button { get; }
+		public Button Button { get; set; } = null!;
 
-		public TextBlock Label { get; }
+		public FrameworkElement Container { get; set; } = null!;
 
-		public Border Underline { get; }
+		public TextBlock Label { get; set; } = null!;
+
+		public Border Underline { get; set; } = null!;
 
 		public FrameworkElement? Page { get; set; }
 
-		public HubTab(string labelKey, Func<FrameworkElement> factory, Button button, TextBlock label, Border underline)
+		public HubTab(string labelKey, int defaultIndex, Func<FrameworkElement> factory)
 		{
 			LabelKey = labelKey;
+			DefaultIndex = defaultIndex;
 			Factory = factory;
-			Button = button;
-			Label = label;
-			Underline = underline;
 		}
 	}
 
@@ -49,7 +53,23 @@ public sealed class HubPageView : UserControl, IComponentConnector
 
 	private string _captionKey = string.Empty;
 
+	private string _selectedKey = string.Empty;
+
 	private int _selected = -1;
+
+	private TextBlock? _groupLabel;
+
+	private Border? _tabBarHost;
+
+	private FrameworkElement? _dragHint;
+
+	private ReorderDrag? _drag;
+
+	private Brush _primaryBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+	private Brush _mutedBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+
+	private bool _layoutBuilt;
 
 	[GeneratedCode("Microsoft.UI.Xaml.Markup.Compiler", " 3.0.0.0")]
 	private ContentControl PageHost;
@@ -66,14 +86,138 @@ public sealed class HubPageView : UserControl, IComponentConnector
 	[GeneratedCode("Microsoft.UI.Xaml.Markup.Compiler", " 3.0.0.0")]
 	private bool _contentLoaded;
 
-	internal int SelectedIndex => _selected;
+	internal int SelectedIndex => (_selected >= 0 && _selected < _tabs.Count) ? _tabs[_selected].DefaultIndex : -1;
 
 	internal event Action<int>? TabChanged;
 
 	public HubPageView()
 	{
 		InitializeComponent();
+		BuildRedesignedLayout();
 		ActualThemeChanged += (FrameworkElement _, object _) => UpdateTabVisuals();
+	}
+
+	private static Brush GoldBrush(bool dark)
+	{
+		return ThemeService.AccentBrush(!dark);
+	}
+
+	private void BuildRedesignedLayout()
+	{
+		if (_layoutBuilt)
+		{
+			return;
+		}
+		_layoutBuilt = true;
+		TitleText = new TextBlock
+		{
+			FontSize = 28.0,
+			FontWeight = FontWeights.SemiBold,
+			Margin = new Thickness(0.0, 0.0, 0.0, 0.0),
+			TextWrapping = TextWrapping.Wrap
+		};
+		CaptionText = new TextBlock
+		{
+			FontSize = 13.0,
+			Opacity = 0.68,
+			Margin = new Thickness(0.0, 12.0, 0.0, 0.0),
+			TextWrapping = TextWrapping.Wrap
+		};
+		TabBar = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 22.0,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Bottom
+		};
+		PageHost = new ContentControl
+		{
+			Margin = new Thickness(0.0, 14.0, 0.0, 0.0),
+			HorizontalContentAlignment = HorizontalAlignment.Stretch,
+			HorizontalAlignment = HorizontalAlignment.Stretch,
+			VerticalAlignment = VerticalAlignment.Stretch
+		};
+		_groupLabel = new TextBlock
+		{
+			FontSize = 12.5,
+			Opacity = 0.58,
+			Margin = new Thickness(0.0, 0.0, 0.0, 4.0)
+		};
+		_dragHint = BuildDragHint();
+		_dragHint.Visibility = Visibility.Collapsed;
+		Grid tabHeader = new Grid
+		{
+			ColumnSpacing = 12.0
+		};
+		tabHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });
+		tabHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+		Grid.SetColumn(TabBar, 0);
+		tabHeader.Children.Add(TabBar);
+		Grid.SetColumn(_dragHint, 1);
+		_dragHint.VerticalAlignment = VerticalAlignment.Bottom;
+		_dragHint.Margin = new Thickness(0.0, 0.0, 2.0, 7.0);
+		tabHeader.Children.Add(_dragHint);
+		_tabBarHost = new Border
+		{
+			BorderThickness = new Thickness(0.0, 0.0, 0.0, 1.0),
+			Padding = new Thickness(0.0, 0.0, 0.0, 4.0),
+			Margin = new Thickness(0.0, 12.0, 0.0, 0.0),
+			HorizontalAlignment = HorizontalAlignment.Stretch,
+			Child = tabHeader
+		};
+		_drag = new ReorderDrag(TabBar, null, CreateProxy, OnTabsDropped);
+		Grid grid = new Grid();
+		grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+		grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+		grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+		grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+		grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1.0, GridUnitType.Star) });
+		Grid.SetRow(_groupLabel, 0);
+		grid.Children.Add(_groupLabel);
+		Grid.SetRow(TitleText, 1);
+		grid.Children.Add(TitleText);
+		Grid.SetRow(_tabBarHost, 2);
+		grid.Children.Add(_tabBarHost);
+		Grid.SetRow(CaptionText, 3);
+		grid.Children.Add(CaptionText);
+		Grid.SetRow(PageHost, 4);
+		grid.Children.Add(PageHost);
+		Content = grid;
+	}
+
+	private static FrameworkElement BuildDragHint()
+	{
+		StackPanel panel = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 5.0,
+			Opacity = 0.48
+		};
+		panel.Children.Add(new TextBlock
+		{
+			Text = "\u22ee\u22ee",
+			FontSize = 12.0,
+			Opacity = 0.85,
+			VerticalAlignment = VerticalAlignment.Center
+		});
+		panel.Children.Add(new TextBlock
+		{
+			Text = Localization.T("按住页签可拖动排序"),
+			FontSize = 11.5,
+			VerticalAlignment = VerticalAlignment.Center
+		});
+		return panel;
+	}
+
+	private FrameworkElement CreateProxy(string key)
+	{
+		return new TextBlock
+		{
+			Text = Localization.T(key),
+			FontSize = 14.0,
+			FontWeight = FontWeights.SemiBold,
+			Foreground = OfficialTheme.Brush(ActualTheme == ElementTheme.Dark, "TextFillColorPrimaryBrush", "TextFillColorPrimary")
+		};
 	}
 
 	internal void Setup(string titleKey, string captionKey, int selected, params (string LabelKey, Func<FrameworkElement> Factory)[] tabs)
@@ -81,70 +225,165 @@ public sealed class HubPageView : UserControl, IComponentConnector
 		_titleKey = titleKey;
 		_captionKey = captionKey;
 		_tabs.Clear();
-		TabBar.Children.Clear();
+		_selected = -1;
+		_selectedKey = string.Empty;
+		PageHost.Content = null;
+		List<HubTab> ordered = new List<HubTab>();
 		for (int i = 0; i < tabs.Length; i++)
 		{
-			(string LabelKey, Func<FrameworkElement> Factory) tuple = tabs[i];
-			string item = tuple.LabelKey;
-			Func<FrameworkElement> item2 = tuple.Factory;
-			Grid content = new Grid();
-			content.RowDefinitions.Add(new RowDefinition
+			ordered.Add(new HubTab(tabs[i].LabelKey, i, tabs[i].Factory));
+		}
+		IReadOnlyList<string> savedOrder = SettingsService.GetHubTabOrder(titleKey);
+		if (savedOrder.Count > 0)
+		{
+			ordered = ordered.OrderBy(delegate(HubTab item)
 			{
-				Height = new GridLength(1.0, GridUnitType.Star)
-			});
-			content.RowDefinitions.Add(new RowDefinition
-			{
-				Height = GridLength.Auto
-			});
+				int index = -1;
+				for (int j = 0; j < savedOrder.Count; j++)
+				{
+					if (savedOrder[j] == item.LabelKey)
+					{
+						index = j;
+						break;
+					}
+				}
+				return (index < 0) ? int.MaxValue : index;
+			}).ToList();
+		}
+		_tabs.AddRange(ordered);
+		RebuildTabBar();
+		RefreshLanguage();
+		int display = _tabs.FindIndex((HubTab t) => t.DefaultIndex == selected);
+		SelectDisplay((display >= 0) ? display : 0);
+	}
+
+	private void RebuildTabBar()
+	{
+		TabBar.Children.Clear();
+		_drag?.Reset();
+		if (_drag == null)
+		{
+			_drag = new ReorderDrag(TabBar, null, CreateProxy, OnTabsDropped);
+		}
+		foreach (HubTab tab in _tabs)
+		{
 			TextBlock label = new TextBlock
 			{
-				Text = Localization.T(item),
-				FontSize = 13.5,
+				Text = Localization.T(tab.LabelKey),
+				FontSize = 14.0,
+				FontWeight = FontWeights.SemiBold,
 				HorizontalAlignment = HorizontalAlignment.Center,
 				VerticalAlignment = VerticalAlignment.Center
 			};
-			content.Children.Add(label);
 			Border underline = new Border
 			{
 				Height = 2.0,
-				Width = 18.0,
+				Margin = new Thickness(4.0, 0.0, 4.0, 0.0),
+				HorizontalAlignment = HorizontalAlignment.Stretch,
 				CornerRadius = new CornerRadius(1.0),
-				Margin = new Thickness(0.0, 4.0, 0.0, 0.0),
-				HorizontalAlignment = HorizontalAlignment.Center,
-				VerticalAlignment = VerticalAlignment.Bottom,
 				Visibility = Visibility.Collapsed,
-				IsHitTestVisible = false
+				IsHitTestVisible = false,
+				UseLayoutRounding = true
 			};
-			Grid.SetRow(underline, 1);
-			content.Children.Add(underline);
-			Button button = new Button
+			Button button = CreateFlatTabButton(label);
+			StackPanel container = new StackPanel
 			{
-				Content = content,
-				Tag = _tabs.Count,
-				Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-				BorderThickness = new Thickness(0.0),
-				CornerRadius = new CornerRadius(4.0),
-				Padding = new Thickness(10.0, 6.0, 10.0, 5.0),
-				HorizontalContentAlignment = HorizontalAlignment.Center,
-				VerticalContentAlignment = VerticalAlignment.Center
+				Orientation = Orientation.Vertical,
+				Spacing = 4.0,
+				HorizontalAlignment = HorizontalAlignment.Left,
+				VerticalAlignment = VerticalAlignment.Bottom
 			};
+			container.Children.Add(button);
+			container.Children.Add(underline);
+			tab.Button = button;
+			tab.Label = label;
+			tab.Underline = underline;
+			tab.Container = container;
+			button.Tag = tab;
 			button.Click += OnTabClick;
-			TabBar.Children.Add(button);
-			_tabs.Add(new HubTab(item, item2, button, label, underline));
+			TabBar.Children.Add(container);
+			_drag.Attach(tab.LabelKey, button, container, allowDrag: _tabs.Count > 1);
 		}
-		RefreshLanguage();
-		Select(selected);
+		if (_dragHint != null)
+		{
+			_dragHint.Visibility = (_tabs.Count > 1) ? Visibility.Visible : Visibility.Collapsed;
+		}
+		UpdateTabVisuals();
+	}
+
+	private static Button CreateFlatTabButton(TextBlock label)
+	{
+		Button button = new Button
+		{
+			Content = label,
+			Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+			BorderThickness = new Thickness(0.0),
+			CornerRadius = new CornerRadius(4.0),
+			Padding = new Thickness(4.0, 7.0, 4.0, 3.0),
+			HorizontalContentAlignment = HorizontalAlignment.Center,
+			VerticalContentAlignment = VerticalAlignment.Center,
+			MinWidth = 0.0,
+			MinHeight = 0.0
+		};
+		button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		button.Resources["ButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		return button;
+	}
+
+	private void OnTabsDropped(List<string> keys)
+	{
+		SettingsService.SetHubTabOrder(_titleKey, keys);
+		List<HubTab> reordered = new List<HubTab>();
+		foreach (string key in keys)
+		{
+			HubTab? found = _tabs.FirstOrDefault((HubTab t) => t.LabelKey == key);
+			if (found != null)
+			{
+				reordered.Add(found);
+			}
+		}
+		foreach (HubTab tab in _tabs)
+		{
+			if (!reordered.Contains(tab))
+			{
+				reordered.Add(tab);
+			}
+		}
+		_tabs.Clear();
+		_tabs.AddRange(reordered);
+		string selectedKey = _selectedKey;
+		RebuildTabBar();
+		int display = _tabs.FindIndex((HubTab t) => t.LabelKey == selectedKey);
+		if (display < 0)
+		{
+			display = 0;
+		}
+		_selected = -1;
+		SelectDisplay(display);
 	}
 
 	internal void RefreshLanguage()
 	{
-		TitleText.Text = Localization.T(_titleKey);
-		string text = Localization.T(_captionKey);
-		CaptionText.Text = text;
-		CaptionText.Visibility = ((text.Length == 0) ? Visibility.Collapsed : Visibility.Visible);
+		if (_groupLabel != null)
+		{
+			_groupLabel.Text = Localization.T(_titleKey);
+		}
+		TitleText.Text = (_selected >= 0 && _selected < _tabs.Count) ? Localization.T(_tabs[_selected].LabelKey) : Localization.T(_titleKey);
+		string caption = Localization.T(_captionKey);
+		CaptionText.Text = caption;
+		CaptionText.Visibility = ((caption.Length == 0) ? Visibility.Collapsed : Visibility.Visible);
 		foreach (HubTab tab in _tabs)
 		{
-			tab.Label.Text = Localization.T(tab.LabelKey);
+			if (tab.Label != null)
+			{
+				tab.Label.Text = Localization.T(tab.LabelKey);
+			}
+		}
+		if (_dragHint is StackPanel hintPanel && hintPanel.Children.Count > 1 && hintPanel.Children[1] is TextBlock hintText)
+		{
+			hintText.Text = Localization.T("按住页签可拖动排序");
 		}
 	}
 
@@ -154,42 +393,62 @@ public sealed class HubPageView : UserControl, IComponentConnector
 		{
 			return;
 		}
-		index = Math.Clamp(index, 0, _tabs.Count - 1);
-		HubTab hubTab = _tabs[index];
-		if ((object)hubTab.Page == null)
+		int display = _tabs.FindIndex((HubTab tab) => tab.DefaultIndex == index);
+		if (display < 0)
 		{
-			hubTab.Page = hubTab.Factory();
+			display = Math.Clamp(index, 0, _tabs.Count - 1);
 		}
-		PageHost.Content = hubTab.Page;
-		bool flag = _selected != index;
-		_selected = index;
-		UpdateTabVisuals();
-		if (flag)
-		{
-			TabChanged?.Invoke(index);
-		}
+		SelectDisplay(display);
 	}
 
-	private void UpdateTabVisuals()
+	private void SelectDisplay(int display)
 	{
 		if (_tabs.Count == 0)
 		{
 			return;
 		}
+		display = Math.Clamp(display, 0, _tabs.Count - 1);
+		HubTab hubTab = _tabs[display];
+		if (hubTab.Page == null)
+		{
+			hubTab.Page = hubTab.Factory();
+		}
+		PageHost.Content = hubTab.Page;
+		bool changed = _selected != display;
+		_selected = display;
+		_selectedKey = hubTab.LabelKey;
+		TitleText.Text = Localization.T(hubTab.LabelKey);
+		UpdateTabVisuals();
+		if (changed && hubTab.Page is FrameworkElement hubContent)
+		{
+			FluentMotion.FadeSlideIn(hubContent, 8.0, 160.0);
+		}
+		if (changed)
+		{
+			TabChanged?.Invoke(hubTab.DefaultIndex);
+		}
+	}
+
+	private void UpdateTabVisuals()
+	{
 		bool dark = ActualTheme == ElementTheme.Dark;
-		Color baseColor = (dark ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0));
-		Brush accent = AccentBrush();
-		Brush primary = new SolidColorBrush((dark ? Color.FromArgb(255, 224, 224, 224) : Color.FromArgb(255, 40, 40, 40)));
+		Brush gold = GoldBrush(dark);
+		_primaryBrush = OfficialTheme.Brush(dark, "TextFillColorPrimaryBrush", "TextFillColorPrimary");
+		_mutedBrush = OfficialTheme.Brush(dark, "TextFillColorSecondaryBrush", "TextFillColorSecondary");
 		Brush transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-		Brush hover = new SolidColorBrush(Color.FromArgb((byte)(dark ? 18 : 10), baseColor.R, baseColor.G, baseColor.B));
-		Brush pressed = new SolidColorBrush(Color.FromArgb((byte)(dark ? 28 : 16), baseColor.R, baseColor.G, baseColor.B));
+		Brush hover = OfficialTheme.Brush(dark, "SubtleFillColorSecondaryBrush", "SubtleFillColorSecondary");
+		Brush pressed = OfficialTheme.Brush(dark, "SubtleFillColorTertiaryBrush", "SubtleFillColorTertiary");
+		if (_tabBarHost != null)
+		{
+			_tabBarHost.BorderBrush = OfficialTheme.Brush(dark, "DividerStrokeColorDefaultBrush", "DividerStrokeColorDefault");
+		}
 		for (int i = 0; i < _tabs.Count; i++)
 		{
 			HubTab tab = _tabs[i];
 			bool selected = i == _selected;
-			tab.Label.Foreground = (selected ? accent : primary);
-			tab.Label.FontWeight = (selected ? FontWeights.SemiBold : FontWeights.Normal);
-			tab.Underline.Background = accent;
+			tab.Label.Foreground = (selected ? gold : _mutedBrush);
+			tab.Label.Tag = (selected ? "yl-accent" : null);
+			tab.Underline.Background = gold;
 			tab.Underline.Visibility = (selected ? Visibility.Visible : Visibility.Collapsed);
 			tab.Button.Background = transparent;
 			tab.Button.Resources["ButtonBackground"] = transparent;
@@ -200,22 +459,25 @@ public sealed class HubPageView : UserControl, IComponentConnector
 			tab.Button.Resources["ButtonBorderBrushPointerOver"] = transparent;
 			tab.Button.Resources["ButtonBorderBrushPressed"] = transparent;
 		}
-	}
-
-	private static Brush AccentBrush()
-	{
-		if (Application.Current.Resources.TryGetValue("AccentFillColorDefaultBrush", out object value) && value is Brush brush)
+		if (SettingsService.UseCustomFontColor)
 		{
-			return brush;
+			TypographyService.ApplyTextColor(this);
 		}
-		return new SolidColorBrush(Color.FromArgb(255, 0, 120, 212));
 	}
 
 	private void OnTabClick(object sender, RoutedEventArgs e)
 	{
-		if (sender is Button { Tag: int num })
+		if (_drag != null && _drag.ConsumeSuppressedClick())
 		{
-			Select(num);
+			return;
+		}
+		if (sender is Button { Tag: HubTab tab })
+		{
+			int index = _tabs.IndexOf(tab);
+			if (index >= 0)
+			{
+				SelectDisplay(index);
+			}
 		}
 	}
 

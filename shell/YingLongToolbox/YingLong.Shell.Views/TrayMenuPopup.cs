@@ -6,6 +6,7 @@ using System.Drawing.Text;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using YingLong.Shell.Backdrops;
 using YingLong.Shell.Models;
 using YingLong.Shell.Services;
 
@@ -260,11 +261,7 @@ public sealed class TrayMenuPopup
 
 	private const float RepairBackHeight = 36f;
 
-	private static readonly Palette DarkPalette = new Palette(Color.FromArgb(255, 43, 43, 43), Color.FromArgb(245, 255, 255, 255), Color.FromArgb(158, 255, 255, 255), Color.FromArgb(190, 255, 255, 255), Color.FromArgb(26, 255, 255, 255), Color.FromArgb(20, 255, 255, 255), Color.FromArgb(255, 76, 148, 255), Color.FromArgb(255, 88, 88, 88), Color.FromArgb(255, 255, 118, 118), Color.FromArgb(255, 214, 68, 68), isLight: false);
-
-	private static readonly Palette LightPalette = new Palette(Color.FromArgb(255, 247, 247, 247), Color.FromArgb(245, 26, 26, 26), Color.FromArgb(170, 60, 60, 60), Color.FromArgb(200, 38, 38, 38), Color.FromArgb(24, 0, 0, 0), Color.FromArgb(18, 0, 0, 0), Color.FromArgb(255, 0, 95, 184), Color.FromArgb(255, 200, 200, 200), Color.FromArgb(255, 196, 43, 28), Color.FromArgb(255, 209, 52, 56), isLight: true);
-
-	private Palette _pal = DarkPalette;
+	private Palette _pal;
 
 	private const int WsPopup = int.MinValue;
 
@@ -473,7 +470,33 @@ public sealed class TrayMenuPopup
 
 	private void ResolvePalette()
 	{
-		_pal = (ThemeService.IsLight() ? LightPalette : DarkPalette);
+		bool light = ThemeService.IsLight();
+		bool dark = !light;
+		Color Official(string key, string? fallback = null)
+		{
+			Windows.UI.Color c = OfficialTheme.Color(dark, key, fallback);
+			return Color.FromArgb(c.A, c.R, c.G, c.B);
+		}
+		Windows.UI.Color accentOverride = ThemeService.AccentColor(light);
+		Palette palette = new Palette(
+			Official("SolidBackgroundFillColorTertiary", "SolidBackgroundFillColorBase"),
+			Official("TextFillColorPrimary", "TextFillColorPrimaryBrush"),
+			Official("TextFillColorSecondary", "TextFillColorSecondaryBrush"),
+			Official("TextFillColorSecondary", "TextFillColorSecondaryBrush"),
+			Official("DividerStrokeColorDefault", "DividerStrokeColorDefaultBrush"),
+			Official("SubtleFillColorSecondary", "SubtleFillColorSecondaryBrush"),
+			Color.FromArgb(accentOverride.A, accentOverride.R, accentOverride.G, accentOverride.B),
+			Official("ControlStrongFillColorDisabled", "ControlStrongFillColorDefault"),
+			Official("SystemFillColorCritical", "SystemFillColorCriticalBrush"),
+			Official("SystemFillColorCritical", "SystemFillColorCriticalBrush"),
+			light);
+		if (SettingsService.UseCustomFontColor)
+		{
+			Windows.UI.Color c = BackdropSettings.ParseColor(SettingsService.FontColor, Windows.UI.Color.FromArgb(255, 255, 255, 255));
+			Color color = Color.FromArgb(255, c.R, c.G, c.B);
+			palette = new Palette(palette.Card, Color.FromArgb(245, color.R, color.G, color.B), Color.FromArgb(175, color.R, color.G, color.B), Color.FromArgb(205, color.R, color.G, color.B), palette.Separator, palette.Hover, palette.Accent, palette.SwitchOff, palette.Danger, palette.DangerFill, palette.IsLight);
+		}
+		_pal = palette;
 	}
 
 	private static bool SystemUsesLightTheme()
@@ -625,7 +648,9 @@ public sealed class TrayMenuPopup
 			_sep2 = 182f;
 			_toggleTop = _sep2 + 6f;
 		}
-		float num = (float)(_model?.Toggles.Count ?? 0) * 42f;
+		int toggleCount = _model?.Toggles.Count ?? 0;
+		int toggleRows = toggleCount;
+		float num = (float)toggleRows * 30f;
 		_sep3 = _toggleTop + num + 4f;
 		_footerTop = _sep3 + 4f;
 		_cardHeight = _footerTop + 40f + 10f;
@@ -697,7 +722,7 @@ public sealed class TrayMenuPopup
 			}
 			for (int k = 0; k < _model.Toggles.Count; k++)
 			{
-				_targets.Add(new Target(new RectangleF(6f, _toggleTop + (float)k * 42f, 332f, 42f), TargetKind.Toggle, k));
+				_targets.Add(new Target(new RectangleF(8f, _toggleTop + (float)k * 30f, 328f, 30f), TargetKind.Toggle, k));
 			}
 			AddFooterTargets();
 			break;
@@ -924,6 +949,16 @@ public sealed class TrayMenuPopup
 		g.Clip = clip;
 	}
 
+	private Level EntryLevel(int index)
+	{
+		IReadOnlyList<string> groupOrder = _model?.GroupOrder;
+		if (groupOrder != null && index >= 0 && index < groupOrder.Count)
+		{
+			return (groupOrder[index] == "system") ? Level.System : Level.Power;
+		}
+		return (index == 0) ? Level.Power : Level.System;
+	}
+
 	private void DrawEntries(Graphics g)
 	{
 		if (_model == null)
@@ -937,7 +972,8 @@ public sealed class TrayMenuPopup
 		};
 		for (int i = 0; i < array.Length; i++)
 		{
-			(Level, string, int) tuple = array[i];
+			Level level = EntryLevel(i);
+			(Level, string, int) tuple = ((level == Level.Power) ? array[0] : array[1]);
 			Level item = tuple.Item1;
 			string item2 = tuple.Item2;
 			int item3 = tuple.Item3;
@@ -1060,29 +1096,32 @@ public sealed class TrayMenuPopup
 		Region clip = g.Clip;
 		g.SetClip(path, CombineMode.Intersect);
 		g.TranslateTransform(10f, 10f);
-		using (StringFormat format = new StringFormat
+		Bitmap? bitmap = LogoBitmap(_pal.IsLight);
+		if (bitmap != null)
 		{
-			Alignment = StringAlignment.Center,
-			LineAlignment = StringAlignment.Center
-		})
+			g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+			g.DrawImage(bitmap, new RectangleF(18f, 13f, 26f, 26f));
+		}
+		else
 		{
+			using StringFormat format = new StringFormat
+			{
+				Alignment = StringAlignment.Center,
+				LineAlignment = StringAlignment.Center
+			};
 			using SolidBrush brush = new SolidBrush(IconColor);
-			string s = ((level == Level.Power) ? "\ue7e8" : "\ue713");
-			g.DrawString(s, _iconFontSmall, brush, new RectangleF(18f, 12f, 26f, 28f), format);
+			g.DrawString("\ue7e8", _iconFontSmall, brush, new RectangleF(18f, 12f, 26f, 28f), format);
 		}
 		using (StringFormat format2 = LeftFormat())
 		{
 			using SolidBrush brush2 = new SolidBrush(TextColor);
-			g.DrawString(TitleOf(level), _titleFont, brush2, new RectangleF(52f, 12f, 180f, 28f), format2);
+			g.DrawString(Localization.T("@product"), _titleFont, brush2, new RectangleF(50f, 6f, 250f, 22f), format2);
 		}
-		using (StringFormat format3 = new StringFormat
+		using (StringFormat formatTitle = LeftFormat())
 		{
-			Alignment = StringAlignment.Far,
-			LineAlignment = StringAlignment.Center
-		})
-		{
-			using SolidBrush brush3 = new SolidBrush(SubTextColor);
-			g.DrawString(Localization.Fmt(Localization.T("@tray.entry.count"), IndicesOf(level).Count), _statusFont, brush3, new RectangleF(236f, 12f, 90f, 28f), format3);
+			using SolidBrush brushSub = new SolidBrush(SubTextColor);
+			string subline = TitleOf(level) + " · " + Localization.Fmt(Localization.T("@tray.entry.count"), IndicesOf(level).Count);
+			g.DrawString(subline, _statusFont, brushSub, new RectangleF(50f, 27f, 270f, 18f), formatTitle);
 		}
 		DrawSeparator(g, 50f);
 		for (int i = 0; i < _targets.Count; i++)
@@ -1483,29 +1522,24 @@ public sealed class TrayMenuPopup
 				using SolidBrush brush = new SolidBrush(WithAlpha(HoverColor, num));
 				g.FillPath(brush, path);
 			}
-			using (StringFormat format = LeftFormat())
-			{
-				using SolidBrush brush2 = new SolidBrush(IconColor);
-				g.DrawString(trayToggleItem.Glyph, _iconFontTiny, brush2, new RectangleF(18f, bounds.Y, 22f, bounds.Height), format);
-			}
 			using (StringFormat format2 = LeftFormat())
 			{
 				using SolidBrush brush3 = new SolidBrush(TextColor);
-				g.DrawString(trayToggleItem.Label, _itemFont, brush3, new RectangleF(46f, bounds.Y, 176f, bounds.Height), format2);
+				g.DrawString(trayToggleItem.Label, _statusFont, brush3, new RectangleF(bounds.X + 8f, bounds.Y, bounds.Width - 48f, bounds.Height), format2);
 			}
-			DrawSwitch(g, 288f, bounds.Y + (bounds.Height - 20f) / 2f, trayToggleItem.IsOn);
+			DrawSwitch(g, bounds.Right - 38f, bounds.Y + (bounds.Height - 18f) / 2f, trayToggleItem.IsOn);
 		}
 	}
 
 	private void DrawSwitch(Graphics g, float x, float y, bool on)
 	{
-		using (GraphicsPath path = Rounded(new RectangleF(x, y, 42f, 20f), 10f))
+		using (GraphicsPath path = Rounded(new RectangleF(x, y, 32f, 18f), 9f))
 		{
 			using SolidBrush brush = new SolidBrush(on ? AccentColor : SwitchOffColor);
 			g.FillPath(brush, path);
 		}
-		float x2 = (on ? (x + 42f - 3f - 14f) : (x + 3f));
-		using GraphicsPath path2 = Rounded(new RectangleF(x2, y + 3f, 14f, 14f), 7f);
+		float x2 = (on ? (x + 32f - 2.5f - 13f) : (x + 2.5f));
+		using GraphicsPath path2 = Rounded(new RectangleF(x2, y + 2.5f, 13f, 13f), 6.5f);
 		using SolidBrush brush2 = new SolidBrush(Color.White);
 		g.FillPath(brush2, path2);
 	}
@@ -1913,7 +1947,7 @@ public sealed class TrayMenuPopup
 			{
 			case TargetKind.Entry:
 			{
-				Level level = ((target.Index == 0) ? Level.Power : Level.System);
+				Level level = EntryLevel(target.Index);
 				OpenSubmenu(level, target.Bounds, 60f);
 				break;
 			}

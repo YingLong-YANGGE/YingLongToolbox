@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Shapes;
 using WinRT;
 using WinRT.YingLongToolboxVtableClasses;
 using YingLong.Shell.Models;
+using YingLong.Shell.Services;
 
 namespace YingLong.Shell.Views;
 
@@ -403,20 +404,11 @@ public sealed class CountdownView : UserControl, IComponentConnector
 
 	internal MainWindow? Host { get; set; }
 
-	internal int PreferredSeconds => DefaultSeconds;
+	private bool _syncingSeconds;
 
-	private int DefaultSeconds
-	{
-		get
-		{
-			double value = SecondsBox.Value;
-			if (double.IsNaN(value) || value < 5.0)
-			{
-				return 30;
-			}
-			return (int)Math.Round(value);
-		}
-	}
+	internal int PreferredSeconds => SettingsService.CountdownSeconds;
+
+	private int DefaultSeconds => SettingsService.CountdownSeconds;
 
 	internal void HideOwnTitle()
 	{
@@ -427,6 +419,53 @@ public sealed class CountdownView : UserControl, IComponentConnector
 	{
 		InitializeComponent();
 		ActionRepeater.ItemsSource = PowerActions;
+		_syncingSeconds = true;
+		SecondsBox.Value = SettingsService.CountdownSeconds;
+		_syncingSeconds = false;
+		SecondsBox.ValueChanged += OnSecondsChanged;
+		SecondsBox.LostFocus += delegate
+		{
+			CommitSeconds();
+		};
+		SecondsBox.KeyDown += delegate(object _, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+		{
+			if (e.Key == Windows.System.VirtualKey.Enter)
+			{
+				CommitSeconds();
+			}
+		};
+	}
+
+	private void OnSecondsChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
+	{
+		if (_syncingSeconds)
+		{
+			return;
+		}
+		CommitSeconds();
+	}
+
+	private void CommitSeconds()
+	{
+		double value = SecondsBox.Value;
+		if (double.IsNaN(value) || double.IsInfinity(value) || value < 5.0)
+		{
+			_syncingSeconds = true;
+			SecondsBox.Value = SettingsService.CountdownSeconds;
+			_syncingSeconds = false;
+			return;
+		}
+		int seconds = (int)Math.Round(Math.Clamp(value, 5.0, 3600.0));
+		if (Math.Abs(SecondsBox.Value - (double)seconds) > 0.01)
+		{
+			_syncingSeconds = true;
+			SecondsBox.Value = seconds;
+			_syncingSeconds = false;
+		}
+		if (seconds != SettingsService.CountdownSeconds)
+		{
+			SettingsService.SetCountdownSeconds(seconds);
+		}
 	}
 
 	internal void SetRunning(bool running, string status)

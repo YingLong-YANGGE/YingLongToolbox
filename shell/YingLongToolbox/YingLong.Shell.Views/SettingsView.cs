@@ -21,13 +21,12 @@ using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.UI;
 using YingLong.Shell.Backdrops;
+using YingLong.Shell.Models;
 using YingLong.Shell.Services;
 
 namespace YingLong.Shell.Views;
 
-[WinRTRuntimeClassName("Microsoft.UI.Xaml.IUIElementOverrides")]
-[WinRTExposedType(typeof(YingLong_Shell_Views_NetDoctorViewWinRTTypeDetails))]
-public sealed class SettingsView : UserControl, IComponentConnector
+public sealed partial class SettingsView : UserControl, IComponentConnector
 {
 	private static readonly string[] SwatchHexes = new string[8] { "#202020", "#FFFFFF", "#0078D4", "#7F5AF0", "#00B294", "#FF8C00", "#E81123", "#F2F2F2" };
 
@@ -87,7 +86,43 @@ public sealed class SettingsView : UserControl, IComponentConnector
 
 	private bool _navCardBuilt;
 
+	private Expander? _windowThemeExpander;
+
+	private Expander? _navExpander;
+
+	private readonly List<(TextBlock Block, string Key)> _localizedBlocks = new List<(TextBlock, string)>();
+
+	private ToggleSwitch? _fontColorToggle;
+
+	private StackPanel? _fontColorPanel;
+
+	private ColorPicker? _fontColorPicker;
+
+	private readonly List<Border> _fontColorSwatches = new List<Border>();
+
+	private Border? _fontColorPreview;
+
+	private TextBlock? _fontColorText;
+
+	private DispatcherQueueTimer? _fontColorSaveTimer;
+
+	private string? _pendingFontColorHex;
+
+	private static readonly string[] FontColorSwatchHexes = new string[12]
+	{
+		"#FFFFFF", "#111111", "#D0D0D0", "#8A8A8A", "#4DA6FF", "#00A2FF", "#00B8A9", "#4CD964",
+		"#FFD60A", "#FF8C00", "#FF5E7E", "#E81123"
+	};
+
 	private string? _pendingTrayHex;
+
+	private Border? _tintColorPreview;
+
+	private TextBlock? _tintColorText;
+
+	private Border? _trayColorPreview;
+
+	private TextBlock? _trayColorText;
 
 	private DispatcherQueueTimer? _traySaveTimer;
 
@@ -376,7 +411,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		}
 		if (_navRowLabel != null)
 		{
-			_navRowLabel.Text = Localization.T("导航栏");
+			_navRowLabel.Text = Localization.T("布局");
 		}
 		if (_navHintText != null)
 		{
@@ -402,21 +437,34 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		{
 			sizeTile.Label.Text = Localization.T(NavSizeName(sizeTile.Key));
 		}
+		if (_windowThemeExpander != null)
+		{
+			_windowThemeExpander.Header = Localization.T("窗口与主题");
+		}
+		if (_navExpander != null)
+		{
+			_navExpander.Header = Localization.T("导航栏");
+		}
+		foreach (var item in _localizedBlocks)
+		{
+			item.Block.Text = Localization.T(item.Key);
+		}
+		if (_fontColorToggle != null)
+		{
+			_fontColorToggle.OffContent = Localization.T("跟随主题");
+			_fontColorToggle.OnContent = Localization.T("自定义");
+		}
+		RefreshRedesignLanguage();
 	}
 
 	private void OnSettingsViewLoaded(object sender, RoutedEventArgs e)
 	{
 		ApplyAboutIcon();
-		if (!_navCardBuilt)
-		{
-			_navCardBuilt = true;
-			SetupNavAndThemeCard();
-			UpdateNavSelection(SettingsService.NavPlacement);
-			UpdateNavSizeSelection(SettingsService.NavSize);
-		}
+		BuildRedesignedSettings();
+		_initializing = false;
 	}
 
-	private void SetupNavAndThemeCard()
+	private void SetupLegacyNavAndThemeCard()
 	{
 		DependencyObject? current = TileThemeLight;
 		Border? card = null;
@@ -653,6 +701,1016 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		card.Child = root;
 	}
 
+	private void SetupNavAndThemeCard()
+	{
+		Border? card = FindAncestorOfType<Border>(TileThemeLight);
+		Expander? windowExpander = (card != null) ? FindAncestorOfType<Expander>(card) : null;
+		if (windowExpander == null)
+		{
+			windowExpander = FindExpanderByHeader("窗口材质与着色", "窗口与主题", "Material", "Appearance");
+		}
+		Expander? oldTrayExpander = FindAncestorOfType<Expander>(TrayIconCustomToggle) ?? FindExpanderByHeader("托盘图标", "Tray icon", "导航栏");
+		Style cardTileStyle = TileThemeDark.Style;
+		_windowThemeExpander = windowExpander;
+		if (oldTrayExpander != null)
+		{
+			oldTrayExpander.Content = null;
+			oldTrayExpander.IsExpanded = false;
+		}
+		Border[] themeTiles = CreateThemeTiles(cardTileStyle);
+		RebuildTrayControls();
+		StackPanel windowRoot = new StackPanel
+		{
+			Spacing = 0.0
+		};
+		_themeRowLabel = CreateRowLabel("外观主题", "外观主题");
+		Grid themeGrid = new Grid
+		{
+			ColumnSpacing = 8.0
+		};
+		AddStarColumns(themeGrid, themeTiles.Length);
+		for (int j = 0; j < themeTiles.Length; j++)
+		{
+			Grid.SetColumn(themeTiles[j], j);
+			themeGrid.Children.Add(themeTiles[j]);
+		}
+		windowRoot.Children.Add(BuildCardRow(_themeRowLabel, themeGrid, 0));
+		windowRoot.Children.Add(CreateDivider());
+		TextBlock trayLabel = CreateRowLabel("托盘图标颜色", "托盘图标颜色");
+		TrayIconCustomToggle.HorizontalAlignment = HorizontalAlignment.Left;
+		TrayIconCustomToggle.MinWidth = 0.0;
+		windowRoot.Children.Add(BuildCardRow(trayLabel, TrayIconCustomToggle, 0));
+		TrayIconColorPanel.Margin = new Thickness(0.0, 10.0, 0.0, 0.0);
+		windowRoot.Children.Add(TrayIconColorPanel);
+		windowRoot.Children.Add(CreateDivider());
+		BuildFontColorControls();
+		TextBlock fontLabel = CreateRowLabel("字体颜色", "字体颜色");
+		StackPanel fontHeader = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 12.0
+		};
+		if (_fontColorToggle != null)
+		{
+			fontHeader.Children.Add(_fontColorToggle);
+		}
+		Button resetFont = new Button
+		{
+			Content = Localization.T("恢复默认"),
+			Padding = new Thickness(12.0, 5.0, 12.0, 5.0)
+		};
+		resetFont.Click += OnFontColorResetClick;
+		fontHeader.Children.Add(resetFont);
+		windowRoot.Children.Add(BuildCardRow(fontLabel, fontHeader, 0));
+		if (_fontColorPanel != null)
+		{
+			windowRoot.Children.Add(_fontColorPanel);
+		}
+		windowRoot.Children.Add(CreateHint("换成深色或黑色材质看不清字时，可以单独指定字体颜色；默认跟随明暗主题。", "font.hint"));
+		card.Child = windowRoot;
+		if (windowExpander != null)
+		{
+			windowExpander.Header = Localization.T("窗口与主题");
+			windowExpander.IsExpanded = true;
+		}
+		StackPanel navRoot = new StackPanel
+		{
+			Spacing = 0.0
+		};
+		_navRowLabel = CreateRowLabel("布局", "布局");
+		Grid navTiles = new Grid
+		{
+			ColumnSpacing = 8.0
+		};
+		AddStarColumns(navTiles, 3);
+		(string Key, string Label)[] defs = new (string, string)[3]
+		{
+			("left", "左侧竖排"),
+			("top", "顶部横排"),
+			("menu", "菜单栏")
+		};
+		List<(string, Border, TextBlock)> list = new List<(string, Border, TextBlock)>();
+		for (int k = 0; k < defs.Length; k++)
+		{
+			Border tile = new Border
+			{
+				Style = TileThemeDark.Style,
+				Tag = defs[k].Key
+			};
+			TextBlock label = new TextBlock
+			{
+				Text = Localization.T(defs[k].Label),
+				FontSize = 13.0,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				TextAlignment = TextAlignment.Center
+			};
+			tile.Child = label;
+			tile.Tapped += OnNavTileTapped;
+			Grid.SetColumn(tile, k);
+			navTiles.Children.Add(tile);
+			list.Add((defs[k].Key, tile, label));
+		}
+		_navTiles = list.ToArray();
+		navRoot.Children.Add(BuildCardRow(_navRowLabel, navTiles, 0));
+		_navHintText = CreateHint("左侧竖排固定侧栏；顶部横排把导航放到窗口顶部，更省横向空间；菜单栏更紧凑，并透出窗口材质。", "左侧竖排固定侧栏；顶部横排把导航放到窗口顶部，更省横向空间；菜单栏更紧凑，并透出窗口材质。");
+		_navHintText.Margin = new Thickness(0.0, 10.0, 0.0, 0.0);
+		navRoot.Children.Add(_navHintText);
+		navRoot.Children.Add(CreateDivider());
+		_navSizeRowLabel = CreateRowLabel("导航尺寸", "导航尺寸");
+		Grid sizeTiles = new Grid
+		{
+			ColumnSpacing = 8.0
+		};
+		AddStarColumns(sizeTiles, 3);
+		(string Key, string Label)[] sizeDefs = new (string, string)[3]
+		{
+			("standard", "标准"),
+			("large", "加大"),
+			("custom", "自定义")
+		};
+		List<(string, Border, TextBlock)> sizeList = new List<(string, Border, TextBlock)>();
+		for (int m = 0; m < sizeDefs.Length; m++)
+		{
+			Border tile2 = new Border
+			{
+				Style = TileThemeDark.Style,
+				Tag = sizeDefs[m].Key
+			};
+			TextBlock label2 = new TextBlock
+			{
+				Text = Localization.T(sizeDefs[m].Label),
+				FontSize = 13.0,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				TextAlignment = TextAlignment.Center
+			};
+			tile2.Child = label2;
+			tile2.Tapped += OnNavSizeTileTapped;
+			Grid.SetColumn(tile2, m);
+			sizeTiles.Children.Add(tile2);
+			sizeList.Add((sizeDefs[m].Key, tile2, label2));
+		}
+		_navSizeTiles = sizeList.ToArray();
+		navRoot.Children.Add(BuildCardRow(_navSizeRowLabel, sizeTiles, 0));
+		_navCustomLabel = CreateRowLabel("自定义大小", "自定义大小");
+		Grid customContent = new Grid
+		{
+			ColumnSpacing = 10.0,
+			Margin = new Thickness(0.0, 10.0, 0.0, 0.0)
+		};
+		customContent.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = new GridLength(1.0, GridUnitType.Star)
+		});
+		customContent.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = GridLength.Auto
+		});
+		_navCustomSlider = new Slider
+		{
+			Minimum = 100.0,
+			Maximum = 250.0,
+			StepFrequency = 5.0,
+			Value = Math.Round(SettingsService.NavCustomScale * 100.0),
+			VerticalAlignment = VerticalAlignment.Center,
+			IsThumbToolTipEnabled = false
+		};
+		AutomationProperties.SetName(_navCustomSlider, Localization.T("自定义大小"));
+		_navCustomSlider.ValueChanged += OnNavCustomSliderChanged;
+		Grid.SetColumn(_navCustomSlider, 0);
+		customContent.Children.Add(_navCustomSlider);
+		_navCustomValue = new TextBlock
+		{
+			Text = $"{(int)Math.Round(_navCustomSlider.Value)}%",
+			FontSize = 13.0,
+			VerticalAlignment = VerticalAlignment.Center,
+			HorizontalAlignment = HorizontalAlignment.Right,
+			MinWidth = 44.0,
+			TextAlignment = TextAlignment.Right
+		};
+		Grid.SetColumn(_navCustomValue, 1);
+		customContent.Children.Add(_navCustomValue);
+		Grid customRow = BuildCardRow(_navCustomLabel, customContent, 0);
+		customRow.Margin = new Thickness(0.0, 8.0, 0.0, 0.0);
+		_navCustomRow = customRow;
+		navRoot.Children.Add(customRow);
+		_navSizeHintText = CreateHint("只影响导航栏的尺寸、字号和间距，三套导航布局通用；标准更紧凑，加大更醒目，自定义可继续调大。", "只影响导航栏的尺寸、字号和间距，三套导航布局通用；标准更紧凑，加大更醒目，自定义可继续调大。");
+		_navSizeHintText.Margin = new Thickness(0.0, 8.0, 0.0, 0.0);
+		navRoot.Children.Add(_navSizeHintText);
+		navRoot.Children.Add(CreateDivider());
+		TextBlock sortLabel = CreateRowLabel("自定义排序", "自定义排序");
+		StackPanel sortPanel = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 12.0
+		};
+		Button sortButton = new Button
+		{
+			Content = Localization.T("调整排序…"),
+			Padding = new Thickness(14.0, 6.0, 14.0, 6.0)
+		};
+		sortButton.Click += OnSortButtonClick;
+		sortPanel.Children.Add(sortButton);
+		TextBlock sortHint = CreateHint("调整导航页、子菜单页和托盘菜单的顺序；设置入口固定不动。", "调整导航页、子菜单页和托盘菜单的顺序；设置入口固定不动。");
+		sortHint.VerticalAlignment = VerticalAlignment.Center;
+		sortPanel.Children.Add(sortHint);
+		navRoot.Children.Add(BuildCardRow(sortLabel, sortPanel, 0));
+		if (oldTrayExpander != null)
+		{
+			oldTrayExpander.Header = Localization.T("导航栏");
+			oldTrayExpander.Content = navRoot;
+			oldTrayExpander.IsExpanded = false;
+			_navExpander = oldTrayExpander;
+		}
+	}
+
+	private Expander? FindExpanderByHeader(params string[] titles)
+	{
+		Stack<DependencyObject> stack = new Stack<DependencyObject>();
+		stack.Push(this);
+		while (stack.Count > 0)
+		{
+			DependencyObject node = stack.Pop();
+			if (node is Expander expander)
+			{
+				string header = expander.Header as string ?? expander.Header?.ToString() ?? "";
+				foreach (string title in titles)
+				{
+					if (header.Contains(title))
+					{
+						return expander;
+					}
+				}
+			}
+			int childCount = VisualTreeHelper.GetChildrenCount(node);
+			for (int i = 0; i < childCount; i++)
+			{
+				stack.Push(VisualTreeHelper.GetChild(node, i));
+			}
+		}
+		return null;
+	}
+
+	private static T? FindAncestorOfType<T>(DependencyObject start) where T : DependencyObject
+	{
+		DependencyObject current = start;
+		while (current != null)
+		{
+			current = VisualTreeHelper.GetParent(current);
+			if (current is T typed)
+			{
+				return typed;
+			}
+		}
+		return null;
+	}
+
+	private static void DetachFromParent(FrameworkElement element)
+	{
+		DependencyObject parent = VisualTreeHelper.GetParent(element);
+		if (parent is Panel panel)
+		{
+			panel.Children.Remove(element);
+		}
+		else if (parent is Border border && ReferenceEquals(border.Child, element))
+		{
+			border.Child = null;
+		}
+		else if (parent is ContentControl contentControl && ReferenceEquals(contentControl.Content, element))
+		{
+			contentControl.Content = null;
+		}
+	}
+
+	private TextBlock CreateRowLabel(string key, string _)
+	{
+		TextBlock block = new TextBlock
+		{
+			Text = Localization.T(key),
+			FontSize = 13.0,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		_localizedBlocks.Add((block, key));
+		return block;
+	}
+
+	private TextBlock CreateSectionTitle(string key, string _)
+	{
+		TextBlock block = new TextBlock
+		{
+			Text = Localization.T(key),
+			FontSize = 15.0,
+			FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+			Margin = new Thickness(0.0, 0.0, 0.0, 8.0)
+		};
+		_localizedBlocks.Add((block, key));
+		return block;
+	}
+
+	private TextBlock CreateHint(string text, string key)
+	{
+		TextBlock block = new TextBlock
+		{
+			Text = Localization.T(text),
+			FontSize = 11.5,
+			Opacity = 0.65,
+			TextWrapping = TextWrapping.Wrap,
+			Margin = new Thickness(0.0, 2.0, 0.0, 8.0)
+		};
+		_localizedBlocks.Add((block, text));
+		return block;
+	}
+
+	private static Border CreateDivider()
+	{
+		return new Border
+		{
+			Height = 1.0,
+			Background = ResourceBrush("DividerStrokeColorDefaultBrush", "CardStrokeColorDefaultBrush"),
+			Opacity = 0.6,
+			Margin = new Thickness(0.0, 12.0, 0.0, 12.0)
+		};
+	}
+
+	private Border[] CreateMaterialTiles(Style style)
+	{
+		(string Key, string Label)[] defs = new (string, string)[4]
+		{
+			("mica", "云母"),
+			("mica-alt", "云母 Alt"),
+			("acrylic", "亚克力"),
+			("acrylic-thin", "细亚克力")
+		};
+		Border[] array = new Border[defs.Length];
+		for (int i = 0; i < defs.Length; i++)
+		{
+			Border tile = new Border
+			{
+				Style = style,
+				Tag = defs[i].Key,
+				MinHeight = 62.0,
+				Padding = new Thickness(10.0, 8.0, 10.0, 8.0)
+			};
+			StackPanel content = new StackPanel
+			{
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				Spacing = 2.0
+			};
+			content.Children.Add(new TextBlock
+			{
+				Text = Localization.T(defs[i].Label),
+				FontSize = 14.0,
+				FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+				HorizontalAlignment = HorizontalAlignment.Center
+			});
+			tile.Child = content;
+			tile.Tapped += OnMaterialTapped;
+			array[i] = tile;
+			_tiles[i] = (defs[i].Key, tile);
+		}
+		TileMica = array[0];
+		TileMicaAlt = array[1];
+		TileAcrylic = array[2];
+		TileAcrylicThin = array[3];
+		return array;
+	}
+
+	private Border[] CreateThemeTiles(Style style)
+	{
+		(string Key, string Label)[] defs = new (string, string)[3]
+		{
+			("light", "浅色"),
+			("dark", "深色"),
+			("system", "跟随系统")
+		};
+		Border[] array = new Border[defs.Length];
+		for (int i = 0; i < defs.Length; i++)
+		{
+			Border tile = new Border
+			{
+				Style = style,
+				Tag = defs[i].Key,
+				MinHeight = 36.0,
+				Padding = new Thickness(10.0, 6.0, 10.0, 6.0)
+			};
+			tile.Child = new TextBlock
+			{
+				Text = Localization.T(defs[i].Label),
+				FontSize = 13.0,
+				HorizontalAlignment = HorizontalAlignment.Center,
+				VerticalAlignment = VerticalAlignment.Center,
+				TextAlignment = TextAlignment.Center
+			};
+			tile.Tapped += OnThemeTapped;
+			array[i] = tile;
+			_themeTiles[i] = (defs[i].Key, tile);
+		}
+		TileThemeLight = array[0];
+		TileThemeDark = array[1];
+		TileThemeSystem = array[2];
+		return array;
+	}
+
+	private void RebuildTintControls()
+	{
+		CustomTintToggle = new ToggleSwitch
+		{
+			OffContent = Localization.T("跟随系统"),
+			OnContent = Localization.T("自定义"),
+			MinWidth = 0.0,
+			HorizontalAlignment = HorizontalAlignment.Left
+		};
+		CustomTintToggle.Toggled += OnCustomTintToggled;
+		TintPanel = new StackPanel
+		{
+			Spacing = 10.0,
+			Margin = new Thickness(0.0, 10.0, 0.0, 0.0)
+		};
+		SwatchPanel = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 8.0
+		};
+		_swatches.Clear();
+		BuildSwatches();
+		TintPanel.Children.Add(SwatchPanel);
+		TintPicker = new ColorPicker
+		{
+			HorizontalAlignment = HorizontalAlignment.Left,
+			Width = 300.0,
+			Height = 280.0,
+			IsAlphaEnabled = false
+		};
+		TintPicker.ColorChanged += OnTintColorChanged;
+		TintPanel.Children.Add(CreateColorRow("自定义颜色", TintPicker, out _tintColorPreview, out _tintColorText));
+		TintOpacitySlider = new Slider
+		{
+			Minimum = 0.0,
+			Maximum = 100.0,
+			StepFrequency = 1.0,
+			IsThumbToolTipEnabled = false
+		};
+		TintOpacitySlider.ValueChanged += OnTintOpacityChanged;
+		TintOpacityText = new TextBlock
+		{
+			MinWidth = 44.0,
+			TextAlignment = TextAlignment.Right,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		TintPanel.Children.Add(CreateSliderRow("着色不透明度", TintOpacitySlider, TintOpacityText));
+		LuminositySlider = new Slider
+		{
+			Minimum = 0.0,
+			Maximum = 100.0,
+			StepFrequency = 1.0,
+			IsThumbToolTipEnabled = false
+		};
+		LuminositySlider.ValueChanged += OnLuminosityChanged;
+		LuminosityText = new TextBlock
+		{
+			MinWidth = 44.0,
+			TextAlignment = TextAlignment.Right,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		TintPanel.Children.Add(CreateSliderRow("亮度不透明度", LuminositySlider, LuminosityText));
+	}
+
+	private void RebuildTrayControls()
+	{
+		TrayIconCustomToggle = new ToggleSwitch
+		{
+			OffContent = Localization.T("跟随任务栏"),
+			OnContent = Localization.T("自定义"),
+			MinWidth = 0.0,
+			HorizontalAlignment = HorizontalAlignment.Left
+		};
+		TrayIconCustomToggle.Toggled += OnTrayIconCustomToggled;
+		TrayIconColorPanel = new StackPanel
+		{
+			Spacing = 10.0,
+			Margin = new Thickness(0.0, 10.0, 0.0, 0.0)
+		};
+		TrayIconSwatchPanel = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 8.0
+		};
+		_traySwatches.Clear();
+		BuildTraySwatches();
+		TrayIconColorPanel.Children.Add(TrayIconSwatchPanel);
+		TrayIconPicker = new ColorPicker
+		{
+			HorizontalAlignment = HorizontalAlignment.Left,
+			Width = 300.0,
+			Height = 280.0,
+			IsAlphaEnabled = false
+		};
+		TrayIconPicker.ColorChanged += OnTrayIconColorChanged;
+		TrayIconColorPanel.Children.Add(CreateColorRow("图标颜色", TrayIconPicker, out _trayColorPreview, out _trayColorText));
+		TrayContrastHint = new TextBlock
+		{
+			FontSize = 11.5,
+			Opacity = 0.65,
+			TextWrapping = TextWrapping.Wrap
+		};
+		TrayIconColorPanel.Children.Add(TrayContrastHint);
+		TrayIconColorPanel.PointerWheelChanged += OnTrayPanelWheel;
+	}
+
+	private Grid CreateColorRow(string label, ColorPicker picker, out Border preview, out TextBlock text)
+	{
+		Grid row = new Grid
+		{
+			ColumnSpacing = 10.0
+		};
+		row.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = new GridLength(130.0)
+		});
+		row.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = new GridLength(1.0, GridUnitType.Star)
+		});
+		TextBlock title = new TextBlock
+		{
+			Text = Localization.T(label),
+			FontSize = 13.0,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		Grid.SetColumn(title, 0);
+		row.Children.Add(title);
+		Border swatch = new Border
+		{
+			Width = 22.0,
+			Height = 22.0,
+			CornerRadius = new CornerRadius(11.0),
+			BorderThickness = new Thickness(1.0),
+			BorderBrush = ResourceBrush("ControlStrokeColorDefaultBrush", "ControlStrokeColorDefaultBrush")
+		};
+		TextBlock hexText = new TextBlock
+		{
+			FontSize = 13.0,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		StackPanel content = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 8.0
+		};
+		content.Children.Add(swatch);
+		content.Children.Add(hexText);
+		Button button = new Button
+		{
+			Content = content,
+			Padding = new Thickness(10.0, 5.0, 12.0, 5.0),
+			HorizontalAlignment = HorizontalAlignment.Left,
+			MinWidth = 118.0
+		};
+		Flyout flyout = new Flyout
+		{
+			Content = picker
+		};
+		button.Flyout = flyout;
+		Grid.SetColumn(button, 1);
+		row.Children.Add(button);
+		preview = swatch;
+		text = hexText;
+		return row;
+	}
+
+	private static void UpdateColorPreview(Border? preview, TextBlock? text, Windows.UI.Color color)
+	{
+		if (preview != null)
+		{
+			preview.Background = new SolidColorBrush(color);
+		}
+		if (text != null)
+		{
+			text.Text = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+		}
+	}
+
+	private static Grid CreateSliderRow(string label, Slider slider, TextBlock valueText)
+	{
+		Grid row = new Grid
+		{
+			ColumnSpacing = 10.0
+		};
+		row.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = new GridLength(130.0)
+		});
+		row.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = new GridLength(1.0, GridUnitType.Star)
+		});
+		row.ColumnDefinitions.Add(new ColumnDefinition
+		{
+			Width = GridLength.Auto
+		});
+		TextBlock title = new TextBlock
+		{
+			Text = Localization.T(label),
+			FontSize = 13.0,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		Grid.SetColumn(title, 0);
+		row.Children.Add(title);
+		slider.VerticalAlignment = VerticalAlignment.Center;
+		Grid.SetColumn(slider, 1);
+		row.Children.Add(slider);
+		Grid.SetColumn(valueText, 2);
+		row.Children.Add(valueText);
+		return row;
+	}
+
+	private void BuildFontColorControls()
+	{
+		_fontColorToggle = new ToggleSwitch
+		{
+			OffContent = Localization.T("跟随主题"),
+			OnContent = Localization.T("自定义"),
+			MinWidth = 0.0,
+			HorizontalAlignment = HorizontalAlignment.Left
+		};
+		_fontColorToggle.Toggled += OnFontColorCustomToggled;
+		_fontColorPanel = new StackPanel
+		{
+			Spacing = 8.0,
+			Margin = new Thickness(0.0, 10.0, 0.0, 0.0)
+		};
+		StackPanel swatchRow = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 6.0
+		};
+		string[] fontColorSwatchHexes = FontColorSwatchHexes;
+		for (int i = 0; i < fontColorSwatchHexes.Length; i++)
+		{
+			string hex = fontColorSwatchHexes[i];
+			if (TryParseHex(hex, out var swatchColor))
+			{
+				Border swatch = new Border
+				{
+					Width = 26.0,
+					Height = 26.0,
+					CornerRadius = new CornerRadius(13.0),
+					Background = new SolidColorBrush(swatchColor),
+					BorderThickness = new Thickness(2.0),
+					BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0)),
+					Tag = hex
+				};
+				ToolTipService.SetToolTip(swatch, hex);
+				swatch.Tapped += OnFontColorSwatchTapped;
+				swatchRow.Children.Add(swatch);
+				_fontColorSwatches.Add(swatch);
+			}
+		}
+		_fontColorPanel.Children.Add(swatchRow);
+		_fontColorPicker = new ColorPicker
+		{
+			HorizontalAlignment = HorizontalAlignment.Left,
+			Width = 300.0,
+			Height = 280.0,
+			IsAlphaEnabled = false
+		};
+		_fontColorPicker.ColorChanged += OnFontColorChanged;
+		_fontColorPanel.Children.Add(CreateColorRow("自定义颜色", _fontColorPicker, out _fontColorPreview, out _fontColorText));
+	}
+
+	internal void RefreshFontColorUi()
+	{
+		if (_fontColorToggle == null || _fontColorPanel == null || _fontColorPicker == null)
+		{
+			return;
+		}
+		bool old = _initializing;
+		_initializing = true;
+		try
+		{
+			bool use = SettingsService.UseCustomFontColor;
+			_fontColorToggle.IsOn = use;
+			_fontColorPanel.Opacity = (use ? 1.0 : 0.4);
+			_fontColorPanel.IsHitTestVisible = use;
+			if (TryParseHex(SettingsService.FontColor, out var color))
+			{
+				_fontColorPicker.Color = color;
+				UpdateColorPreview(_fontColorPreview, _fontColorText, color);
+				UpdateFontColorSwatchSelection(color);
+			}
+		}
+		finally
+		{
+			_initializing = old;
+		}
+	}
+
+	private void OnFontColorCustomToggled(object sender, RoutedEventArgs e)
+	{
+		if (_initializing || _fontColorToggle == null || _fontColorPanel == null || _fontColorPicker == null)
+		{
+			return;
+		}
+		bool use = _fontColorToggle.IsOn;
+		_fontColorPanel.Opacity = (use ? 1.0 : 0.4);
+		_fontColorPanel.IsHitTestVisible = use;
+		string text = HexOf(_fontColorPicker.Color);
+		UpdateColorPreview(_fontColorPreview, _fontColorText, _fontColorPicker.Color);
+		SettingsService.SetFontColor(use, text);
+		Host?.ApplyFontColor();
+		StatusText.Text = (use ? ("字体颜色：自定义 " + text + "，已应用") : "字体颜色：跟随明暗主题");
+	}
+
+	private void OnFontColorResetClick(object sender, RoutedEventArgs e)
+	{
+		if (_fontColorToggle == null || _fontColorPanel == null || _fontColorPicker == null)
+		{
+			return;
+		}
+		_initializing = true;
+		_fontColorToggle.IsOn = false;
+		_initializing = false;
+		_fontColorPanel.Opacity = 0.4;
+		_fontColorPanel.IsHitTestVisible = false;
+		if (TryParseHex("#FFFFFF", out var color))
+		{
+			_fontColorPicker.Color = color;
+			UpdateColorPreview(_fontColorPreview, _fontColorText, color);
+			UpdateFontColorSwatchSelection(color);
+		}
+		SettingsService.SetFontColor(false, "#FFFFFF");
+		Host?.ApplyFontColor();
+		StatusText.Text = "字体颜色：已恢复跟随明暗主题";
+	}
+
+	private void OnFontColorSwatchTapped(object sender, TappedRoutedEventArgs e)
+	{
+		if (_initializing || _fontColorToggle == null || _fontColorPanel == null || _fontColorPicker == null || !(sender is Border { Tag: string tag }) || !TryParseHex(tag, out var color))
+		{
+			return;
+		}
+		_fontColorPicker.Color = color;
+		UpdateColorPreview(_fontColorPreview, _fontColorText, color);
+		UpdateFontColorSwatchSelection(color);
+		if (!_fontColorToggle.IsOn)
+		{
+			_initializing = true;
+			_fontColorToggle.IsOn = true;
+			_initializing = false;
+			_fontColorPanel.Opacity = 1.0;
+			_fontColorPanel.IsHitTestVisible = true;
+		}
+		SaveFontColor(color);
+	}
+
+	private void OnFontColorChanged(ColorPicker sender, ColorChangedEventArgs args)
+	{
+		if (!_initializing && _fontColorToggle != null)
+		{
+			UpdateColorPreview(_fontColorPreview, _fontColorText, args.NewColor);
+			UpdateFontColorSwatchSelection(args.NewColor);
+			if (_fontColorToggle.IsOn)
+			{
+				SaveFontColor(args.NewColor);
+			}
+		}
+	}
+
+	private void UpdateFontColorSwatchSelection(Windows.UI.Color color)
+	{
+		string b = HexOf(color);
+		foreach (Border fontColorSwatch in _fontColorSwatches)
+		{
+			fontColorSwatch.BorderBrush = new SolidColorBrush(string.Equals(fontColorSwatch.Tag?.ToString(), b, StringComparison.OrdinalIgnoreCase) ? Windows.UI.Color.FromArgb(byte.MaxValue, 0, 120, 212) : Windows.UI.Color.FromArgb(0, 0, 0, 0));
+		}
+	}
+
+	private void SaveFontColor(Windows.UI.Color color)
+	{
+		string text = HexOf(color);
+		_pendingFontColorHex = text;
+		if (_fontColorSaveTimer == null)
+		{
+			_fontColorSaveTimer = DispatcherQueue.CreateTimer();
+			_fontColorSaveTimer.Interval = TimeSpan.FromMilliseconds(180L);
+			_fontColorSaveTimer.IsRepeating = false;
+			_fontColorSaveTimer.Tick += (DispatcherQueueTimer _, object _) =>
+			{
+				CommitFontColor();
+			};
+		}
+		_fontColorSaveTimer.Stop();
+		_fontColorSaveTimer.Start();
+		StatusText.Text = "字体颜色 " + text;
+	}
+
+	private void CommitFontColor()
+	{
+		if (!string.IsNullOrEmpty(_pendingFontColorHex))
+		{
+			string text = _pendingFontColorHex;
+			SettingsService.SetFontColor(useCustom: true, text);
+			Host?.ApplyFontColor();
+			StatusText.Text = "字体颜色 " + text + "，已应用";
+		}
+	}
+
+	private static List<string> OrderedForEdit(IEnumerable<string> defaults, IReadOnlyList<string> saved)
+	{
+		List<string> list = new List<string>();
+		foreach (string item in saved)
+		{
+			if (defaults.Contains(item) && !list.Contains(item))
+			{
+				list.Add(item);
+			}
+		}
+		foreach (string item2 in defaults)
+		{
+			if (!list.Contains(item2))
+			{
+				list.Add(item2);
+			}
+		}
+		return list;
+	}
+
+	private async void OnSortButtonClick(object sender, RoutedEventArgs e)
+	{
+		await ShowSortDialogAsync();
+	}
+
+	private async System.Threading.Tasks.Task ShowSortDialogAsync()
+	{
+		List<(string Key, string LabelKey)> navCatalog = SectionView.NavOrderCatalog();
+		List<string> navDefaults = navCatalog.Select((item) => item.Key).ToList();
+		List<string> navKeys = OrderedForEdit(navDefaults, SettingsService.NavOrder);
+		List<string> trayGroupKeys = OrderedForEdit(new string[2] { "power", "system" }, SettingsService.TrayGroupOrder);
+		List<string> powerDefaults = SettingsService.TrayCandidates.Where((ToolAction a) => ToolAction.IsPowerAction(a.Key)).Select((ToolAction a) => a.Key).ToList();
+		List<string> systemDefaults = SettingsService.TrayCandidates.Where((ToolAction a) => !ToolAction.IsPowerAction(a.Key)).Select((ToolAction a) => a.Key).ToList();
+		IReadOnlyList<string> savedTrayOrder = SettingsService.TrayActionOrder;
+		List<string> powerKeys = OrderedForEdit(powerDefaults, savedTrayOrder);
+		List<string> systemKeys = OrderedForEdit(systemDefaults, savedTrayOrder);
+		List<(string HubKey, List<string> Defaults, List<string> Keys)> hubGroups = new List<(string, List<string>, List<string>)>();
+		foreach ((string Key, string[] TabKeys) catalogItem in SectionView.HubTabCatalog())
+		{
+			if (catalogItem.TabKeys.Length > 1)
+			{
+				List<string> defaults = catalogItem.TabKeys.ToList();
+				hubGroups.Add((catalogItem.Key, defaults, OrderedForEdit(defaults, SettingsService.GetHubTabOrder(catalogItem.Key))));
+			}
+		}
+		StackPanel panel = new StackPanel
+		{
+			Spacing = 4.0,
+			Width = 440.0
+		};
+		ScrollViewer scroll = new ScrollViewer
+		{
+			MaxHeight = 560.0,
+			VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+			Content = panel
+		};
+		ContentDialog dialog = new ContentDialog
+		{
+			XamlRoot = XamlRoot,
+			RequestedTheme = ActualTheme,
+			Title = Localization.T("自定义排序"),
+			CloseButtonText = Localization.T("完成"),
+			DefaultButton = ContentDialogButton.Close,
+			Content = scroll
+		};
+		void Rebuild()
+		{
+			panel.Children.Clear();
+			panel.Children.Add(CreateSortSectionHeader("导航页"));
+			AddSortList(panel, "导航页顺序", navKeys, (string key) => Localization.T(navCatalog.FirstOrDefault((pair) => pair.Key == key).LabelKey ?? key), Rebuild);
+			panel.Children.Add(CreateSortSectionHeader("子菜单页"));
+			foreach (var hub in hubGroups)
+			{
+				List<string> keys = hub.Keys;
+				string hubLabel = Localization.T(hub.HubKey);
+				AddSortList(panel, hubLabel + " · 子页顺序", keys, (string key) => Localization.T(key), Rebuild);
+			}
+			panel.Children.Add(CreateSortSectionHeader("托盘菜单"));
+			AddSortList(panel, "主菜单分组顺序", trayGroupKeys, (string key) => Localization.T((key == "power") ? "@tray.group.power" : "@tray.group.system"), Rebuild);
+			Dictionary<string, string> actionTitles = SettingsService.TrayCandidates.ToDictionary((ToolAction a) => a.Key, (ToolAction a) => Localization.T(a.Title));
+			AddSortList(panel, "电源子菜单顺序", powerKeys, (string key) => actionTitles.TryGetValue(key, out string title) ? title : key, Rebuild);
+			AddSortList(panel, "工具子菜单顺序", systemKeys, (string key) => actionTitles.TryGetValue(key, out string title) ? title : key, Rebuild);
+		}
+		Rebuild();
+		dialog.Closed += (ContentDialog _, ContentDialogClosedEventArgs _) =>
+		{
+			SettingsService.SetNavOrder(navKeys);
+			SettingsService.SetTrayGroupOrder(trayGroupKeys);
+			SettingsService.SetTrayActionOrder(powerKeys.Concat(systemKeys));
+			foreach (var hub in hubGroups)
+			{
+				SettingsService.SetHubTabOrder(hub.HubKey, hub.Keys);
+			}
+			Host?.ApplyCustomOrder();
+			StatusText.Text = "自定义排序已保存";
+		};
+		await dialog.ShowAsync();
+	}
+
+	private TextBlock CreateSortSectionHeader(string key)
+	{
+		TextBlock block = new TextBlock
+		{
+			Text = Localization.T(key),
+			FontSize = 15.0,
+			FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+			Margin = new Thickness(0.0, 10.0, 0.0, 2.0)
+		};
+		return block;
+	}
+
+	private static void AddSortList(StackPanel parent, string heading, List<string> keys, Func<string, string> labelOf, Action onChanged)
+	{
+		parent.Children.Add(new TextBlock
+		{
+			Text = heading,
+			FontSize = 13.0,
+			Opacity = 0.75,
+			Margin = new Thickness(0.0, 6.0, 0.0, 2.0)
+		});
+		for (int i = 0; i < keys.Count; i++)
+		{
+			int index = i;
+			string key = keys[index];
+			Grid row = new Grid
+			{
+				ColumnSpacing = 6.0,
+				Height = 34.0
+			};
+			row.ColumnDefinitions.Add(new ColumnDefinition
+			{
+				Width = new GridLength(1.0, GridUnitType.Star)
+			});
+			row.ColumnDefinitions.Add(new ColumnDefinition
+			{
+				Width = GridLength.Auto
+			});
+			row.ColumnDefinitions.Add(new ColumnDefinition
+			{
+				Width = GridLength.Auto
+			});
+			TextBlock text = new TextBlock
+			{
+				Text = labelOf(key),
+				FontSize = 13.0,
+				VerticalAlignment = VerticalAlignment.Center,
+				TextTrimming = TextTrimming.CharacterEllipsis
+			};
+			Grid.SetColumn(text, 0);
+			row.Children.Add(text);
+			Button up = new Button
+			{
+				Content = "↑",
+				Width = 34.0,
+				Height = 28.0,
+				Padding = new Thickness(0.0),
+				IsEnabled = index > 0
+			};
+			Grid.SetColumn(up, 1);
+			up.Click += delegate
+			{
+				if (index > 0)
+				{
+					string value = keys[index - 1];
+					keys[index - 1] = keys[index];
+					keys[index] = value;
+					onChanged();
+				}
+			};
+			row.Children.Add(up);
+			Button down = new Button
+			{
+				Content = "↓",
+				Width = 34.0,
+				Height = 28.0,
+				Padding = new Thickness(0.0),
+				IsEnabled = index < keys.Count - 1
+			};
+			Grid.SetColumn(down, 2);
+			down.Click += delegate
+			{
+				if (index < keys.Count - 1)
+				{
+					string value = keys[index + 1];
+					keys[index + 1] = keys[index];
+					keys[index] = value;
+					onChanged();
+				}
+			};
+			row.Children.Add(down);
+			parent.Children.Add(row);
+		}
+	}
+
 	private void OnNavCustomSliderChanged(object sender, RangeBaseValueChangedEventArgs e)
 	{
 		if (_syncingNavCustom || _navCustomSlider == null)
@@ -808,7 +1866,12 @@ public sealed class SettingsView : UserControl, IComponentConnector
 
 	private void ApplyVersion()
 	{
-		AboutVersionText.Text = (string.IsNullOrEmpty(_version) ? string.Empty : (Localization.T("版本") + " " + _version));
+		string text = (string.IsNullOrEmpty(_version) ? string.Empty : (Localization.T("版本") + " " + _version));
+		AboutVersionText.Text = text;
+		if (_rsAboutVersion != null)
+		{
+			_rsAboutVersion.Text = text;
+		}
 	}
 
 	private void OnTrayPanelWheel(object sender, PointerRoutedEventArgs e)
@@ -955,6 +2018,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		TintOpacityText.Text = $"{(int)Math.Round(settings.TintOpacity * 100.0)}%";
 		LuminosityText.Text = $"{(int)Math.Round(settings.LuminosityOpacity * 100.0)}%";
 		TintPicker.Color = BackdropSettings.ParseColor(settings.TintColor, BackdropSettings.DefaultTintColor);
+		UpdateColorPreview(_tintColorPreview, _tintColorText, TintPicker.Color);
 		UpdateSwatchSelection(TintPicker.Color);
 		UpdateTileSelection(settings.Material);
 		UpdateThemeSelection(settings.Theme);
@@ -969,6 +2033,8 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		TrayIconColorPanel.IsHitTestVisible = settings.TrayIconCustomColor;
 		TryParseHex(settings.TrayIconColor, out var color);
 		TrayIconPicker.Color = color;
+		UpdateColorPreview(_trayColorPreview, _trayColorText, color);
+		UpdateTrayContrastHint(color);
 		UpdateTraySwatchSelection(color);
 		int num = _fontKeys.FindIndex((string k) => string.Equals(k, settings.FontFamily, StringComparison.OrdinalIgnoreCase));
 		FontFamilyCombo.SelectedIndex = ((num >= 0) ? num : 0);
@@ -995,6 +2061,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		StartModePanel.IsHitTestVisible = flag;
 		UpdateStartModeSelection(settings.StartHidden);
 		_initializing = false;
+		RefreshFontColorUi();
 	}
 
 	private async void OnExportSettingsClick(object sender, RoutedEventArgs e)
@@ -1182,6 +2249,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		{
 			Windows.UI.Color color = BackdropSettings.ParseColor(tag, BackdropSettings.DefaultTintColor);
 			TintPicker.Color = color;
+			UpdateColorPreview(_tintColorPreview, _tintColorText, color);
 			UpdateSwatchSelection(color);
 			SaveTint(color, SettingsService.Current.TintOpacity, SettingsService.Current.LuminosityOpacity, useCustomTint: true);
 		}
@@ -1191,6 +2259,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 	{
 		if (!_initializing)
 		{
+			UpdateColorPreview(_tintColorPreview, _tintColorText, args.NewColor);
 			UpdateSwatchSelection(args.NewColor);
 			SaveTint(args.NewColor, SettingsService.Current.TintOpacity, SettingsService.Current.LuminosityOpacity, useCustomTint: true);
 		}
@@ -1505,6 +2574,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 		if (!_initializing && sender is Border { Tag: string tag } && TryParseHex(tag, out var color))
 		{
 			TrayIconPicker.Color = color;
+			UpdateColorPreview(_trayColorPreview, _trayColorText, color);
 			UpdateTraySwatchSelection(color);
 			if (!TrayIconCustomToggle.IsOn)
 			{
@@ -1522,6 +2592,7 @@ public sealed class SettingsView : UserControl, IComponentConnector
 	{
 		if (!_initializing)
 		{
+			UpdateColorPreview(_trayColorPreview, _trayColorText, args.NewColor);
 			UpdateTraySwatchSelection(args.NewColor);
 			if (TrayIconCustomToggle.IsOn)
 			{

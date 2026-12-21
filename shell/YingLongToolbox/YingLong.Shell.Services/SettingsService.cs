@@ -29,7 +29,119 @@ internal static class SettingsService
 
 	public static AppSettings Current => _cached ?? (_cached = Load());
 
-	public static IReadOnlyList<ToolAction> VisibleActions => TrayCandidates.Where((ToolAction action) => IsVisibleInTray(action.Key)).ToList();
+	public static IReadOnlyList<ToolAction> VisibleActions
+	{
+		get
+		{
+			List<ToolAction> list = TrayCandidates.Where((ToolAction action) => IsVisibleInTray(action.Key)).ToList();
+			List<string> order = Current.TrayActionOrder;
+			if (order != null && order.Count != 0)
+			{
+				list = list.OrderBy(delegate(ToolAction action)
+				{
+					int num = order.IndexOf(action.Key);
+					return (num < 0) ? int.MaxValue : num;
+				}).ToList();
+			}
+			return list;
+		}
+	}
+
+	internal static IReadOnlyList<string> TrayActionOrder => Current.TrayActionOrder ?? new List<string>();
+
+	internal static void SetTrayActionOrder(IEnumerable<string> keys)
+	{
+		Current.TrayActionOrder = (keys ?? Array.Empty<string>()).Where(CandidateKeys.Contains).Distinct().ToList();
+		Save();
+	}
+
+	internal static IReadOnlyList<string> TrayGroupOrder
+	{
+		get
+		{
+			List<string> list = (Current.TrayGroupOrder ?? new List<string>()).Where((string key) => key == "power" || key == "system").Distinct().ToList();
+			if (!list.Contains("power"))
+			{
+				list.Add("power");
+			}
+			if (!list.Contains("system"))
+			{
+				list.Add("system");
+			}
+			return list;
+		}
+	}
+
+	internal static void SetTrayGroupOrder(IEnumerable<string> keys)
+	{
+		Current.TrayGroupOrder = (keys ?? Array.Empty<string>()).Where((string key) => key == "power" || key == "system").Distinct().ToList();
+		Save();
+	}
+
+	internal static IReadOnlyList<string> NavOrder => Current.NavOrder ?? new List<string>();
+
+	internal static void SetNavOrder(IEnumerable<string> keys)
+	{
+		Current.NavOrder = (keys ?? Array.Empty<string>()).Where((string key) => !string.IsNullOrWhiteSpace(key)).Distinct().ToList();
+		Save();
+	}
+
+	internal static IReadOnlyList<string> GetHubTabOrder(string hubKey)
+	{
+		if (Current.HubTabOrder != null && Current.HubTabOrder.TryGetValue(hubKey, out List<string> value) && value != null)
+		{
+			return value;
+		}
+		return new List<string>();
+	}
+
+	internal static void SetHubTabOrder(string hubKey, IEnumerable<string> keys)
+	{
+		if (Current.HubTabOrder == null)
+		{
+			Current.HubTabOrder = new Dictionary<string, List<string>>();
+		}
+		Current.HubTabOrder[hubKey] = (keys ?? Array.Empty<string>()).Where((string key) => !string.IsNullOrWhiteSpace(key)).Distinct().ToList();
+		Save();
+	}
+
+	internal static void ResetCustomOrders()
+	{
+		Current.NavOrder = new List<string>();
+		Current.HubTabOrder = new Dictionary<string, List<string>>();
+		Save();
+	}
+
+	internal static int CountdownSeconds => NormalizeCountdownSeconds(Current.CountdownSeconds);
+
+	internal static int NormalizeCountdownSeconds(int seconds)
+	{
+		if (seconds <= 0)
+		{
+			return 30;
+		}
+		return Math.Clamp(seconds, 5, 3600);
+	}
+
+	internal static void SetCountdownSeconds(int seconds)
+	{
+		Current.CountdownSeconds = NormalizeCountdownSeconds(seconds);
+		Save();
+	}
+
+	internal static bool UseCustomFontColor => Current.UseCustomFontColor && !string.IsNullOrWhiteSpace(Current.FontColor);
+
+	internal static string FontColor => string.IsNullOrWhiteSpace(Current.FontColor) ? "#FFFFFF" : Current.FontColor;
+
+	internal static void SetFontColor(bool useCustom, string color)
+	{
+		Current.UseCustomFontColor = useCustom;
+		if (!string.IsNullOrWhiteSpace(color))
+		{
+			Current.FontColor = color;
+		}
+		Save();
+	}
 
 	public static bool IsVisibleInTray(string key)
 	{
@@ -55,6 +167,31 @@ internal static class SettingsService
 	public static void SetTheme(string theme)
 	{
 		Current.Theme = theme;
+		Save();
+	}
+
+	internal static string AccentColor => NormalizeAccentColor(Current.AccentColor);
+
+	internal static string NormalizeAccentColor(string? color)
+	{
+		if (!string.IsNullOrWhiteSpace(color))
+		{
+			string value = color.Trim();
+			if (value.StartsWith("#"))
+			{
+				value = value.Substring(1);
+			}
+			if (value.Length == 6 && int.TryParse(value, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _))
+			{
+				return "#" + value.ToUpperInvariant();
+			}
+		}
+		return "#D9B26C";
+	}
+
+	internal static void SetAccentColor(string color)
+	{
+		Current.AccentColor = NormalizeAccentColor(color);
 		Save();
 	}
 
@@ -262,6 +399,7 @@ internal static class SettingsService
 				appSettings.Hotkeys = new Dictionary<string, string>();
 			}
 			appSettings.TrayActions = (appSettings.TrayActions ?? new List<string>()).Where(CandidateKeys.Contains).Distinct().ToList();
+			NormalizeCollections(appSettings);
 			_cached = appSettings;
 			Save();
 			return string.Empty;
@@ -281,7 +419,8 @@ internal static class SettingsService
 				AppSettings appSettings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath), JsonOptions);
 				if (appSettings != null)
 				{
-					appSettings.TrayActions = appSettings.TrayActions.Where(CandidateKeys.Contains).Distinct().ToList();
+					appSettings.TrayActions = (appSettings.TrayActions ?? new List<string>()).Where(CandidateKeys.Contains).Distinct().ToList();
+					NormalizeCollections(appSettings);
 					return appSettings;
 				}
 			}
@@ -290,6 +429,23 @@ internal static class SettingsService
 		{
 		}
 		return new AppSettings();
+	}
+
+	private static void NormalizeCollections(AppSettings settings)
+	{
+		settings.Hotkeys ??= new Dictionary<string, string>();
+		settings.TrayActions ??= new List<string>();
+		settings.TrayActionOrder = (settings.TrayActionOrder ?? new List<string>()).Where(CandidateKeys.Contains).Distinct().ToList();
+		settings.TrayGroupOrder = (settings.TrayGroupOrder ?? new List<string>()).Where((string key) => key == "power" || key == "system").Distinct().ToList();
+		settings.NavOrder ??= new List<string>();
+		settings.HubTabOrder ??= new Dictionary<string, List<string>>();
+		foreach (string key in settings.HubTabOrder.Keys.ToList())
+		{
+			settings.HubTabOrder[key] ??= new List<string>();
+		}
+		settings.CountdownSeconds = NormalizeCountdownSeconds(settings.CountdownSeconds);
+		settings.FontColor = string.IsNullOrWhiteSpace(settings.FontColor) ? "#FFFFFF" : settings.FontColor;
+		settings.AccentColor = NormalizeAccentColor(settings.AccentColor);
 	}
 
 	private static void Save()

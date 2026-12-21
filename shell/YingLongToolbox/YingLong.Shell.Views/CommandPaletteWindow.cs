@@ -138,9 +138,9 @@ public sealed class CommandPaletteWindow : Window, IComponentConnector
 
 	private void ApplyChrome()
 	{
-		bool flag = ThemeService.IsLight();
-		RootGrid.RequestedTheme = (flag ? ElementTheme.Light : ElementTheme.Dark);
-		RootGrid.Background = new SolidColorBrush(flag ? Color.FromArgb(byte.MaxValue, 248, 248, 248) : Color.FromArgb(byte.MaxValue, 32, 32, 32));
+		bool dark = !ThemeService.IsLight();
+		RootGrid.RequestedTheme = (dark ? ElementTheme.Dark : ElementTheme.Light);
+		RootGrid.Background = OfficialTheme.Brush(dark, "SolidBackgroundFillColorBaseBrush", "SolidBackgroundFillColorBase");
 	}
 
 	internal void ResetQuery()
@@ -374,7 +374,7 @@ public sealed class CommandPaletteWindow : Window, IComponentConnector
 			grid.Children.Add(stackPanel);
 			if (num)
 			{
-				SolidColorBrush foreground = new SolidColorBrush((RootGrid.ActualTheme != ElementTheme.Dark) ? Color.FromArgb(byte.MaxValue, 0, 95, 184) : Color.FromArgb(byte.MaxValue, 96, 205, byte.MaxValue));
+				SolidColorBrush foreground = new SolidColorBrush(ThemeService.AccentColor(RootGrid.ActualTheme != ElementTheme.Dark));
 				TextBlock textBlock = new TextBlock
 				{
 					Text = Localization.T("上次用过"),
@@ -461,10 +461,10 @@ public sealed class CommandPaletteWindow : Window, IComponentConnector
 		if (_rows.Count != 0)
 		{
 			index = Math.Clamp(index, 0, _rows.Count - 1);
-			SolidColorBrush solidColorBrush = new SolidColorBrush((RootGrid.ActualTheme == ElementTheme.Dark) ? Color.FromArgb(48, byte.MaxValue, byte.MaxValue, byte.MaxValue) : Color.FromArgb(22, 0, 0, 0));
+			Brush selectedBrush = OfficialTheme.Brush(RootGrid.ActualTheme == ElementTheme.Dark, "SubtleFillColorSecondaryBrush", "SubtleFillColorSecondary");
 			for (int i = 0; i < _rows.Count; i++)
 			{
-				_rows[i].Background = ((i == index) ? solidColorBrush : new SolidColorBrush(Colors.Transparent));
+				_rows[i].Background = ((i == index) ? selectedBrush : new SolidColorBrush(Colors.Transparent));
 			}
 			_selected = index;
 			_rows[index].StartBringIntoView();

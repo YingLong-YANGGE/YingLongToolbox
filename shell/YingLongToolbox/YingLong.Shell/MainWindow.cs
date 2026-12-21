@@ -15,6 +15,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using WinRT;
 using WinRT.Interop;
 using WinRT.YingLongToolboxVtableClasses;
@@ -95,6 +96,10 @@ public sealed class MainWindow : Window, IComponentConnector
 	[GeneratedCode("Microsoft.UI.Xaml.Markup.Compiler", " 3.0.0.0")]
 	private Grid AppTitleBar;
 
+	private Image? _titleBrandIcon;
+
+	private TextBlock? _titleBrandText;
+
 	[GeneratedCode("Microsoft.UI.Xaml.Markup.Compiler", " 3.0.0.0")]
 	private SectionView Section;
 
@@ -118,16 +123,11 @@ public sealed class MainWindow : Window, IComponentConnector
 		get
 		{
 			AppSettings current = SettingsService.Current;
-			if (!current.UseCustomTint)
+			if (!current.UseCustomTint || (current.TintOpacity <= 0.0001 && current.LuminosityOpacity <= 0.0001 && ThemeService.IsLight()))
 			{
-				return new BackdropCustomization(UseCustomTint: false, BackdropSettings.DefaultTintColor, 0.6, 0.3);
+				return BackdropCustomization.SystemDefault;
 			}
-			double num = current.LuminosityOpacity;
-			if (IsDarkTheme(current.Theme) && num < 0.3)
-			{
-				num = 0.3;
-			}
-			return new BackdropCustomization(UseCustomTint: true, BackdropSettings.ParseColor(current.TintColor, BackdropSettings.DefaultTintColor), current.TintOpacity, num);
+			return new BackdropCustomization(UseCustomTint: true, BackdropSettings.ParseColor(current.TintColor, BackdropSettings.DefaultTintColor), current.TintOpacity, current.LuminosityOpacity);
 		}
 	}
 
@@ -139,9 +139,11 @@ public sealed class MainWindow : Window, IComponentConnector
 		Section.SetVersion("v" + AppVersion);
 		ExtendsContentIntoTitleBar = true;
 		SetTitleBar(AppTitleBar);
+		ApplyTallTitleBar();
 		ApplyAppearance();
 		RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(OnPaletteKeyDown), handledEventsToo: true);
 		MiddleClickScrolling.Attach(this, RootGrid, ScrollAnchorLayer);
+		GlobalScrollOverlay.Attach(RootGrid, ScrollAnchorLayer);
 		ApplyCaptionColors();
 		RootGrid.ActualThemeChanged += (FrameworkElement _, object _) =>
 		{
@@ -207,6 +209,26 @@ public sealed class MainWindow : Window, IComponentConnector
 			_backdrops.SyncTheme(IsDarkTheme(theme));
 			UpdateTint();
 		}
+		else
+		{
+			RootGrid.Background = OfficialTheme.Brush(IsDarkTheme(theme), "SolidBackgroundFillColorBaseBrush", "SolidBackgroundFillColorBase");
+		}
+	}
+
+	private void ApplyTallTitleBar()
+	{
+		try
+		{
+			AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+		}
+		catch
+		{
+		}
+		if (AppTitleBar != null)
+		{
+			AppTitleBar.Height = 48.0;
+			AppTitleBar.MinHeight = 48.0;
+		}
 	}
 
 	private static bool IsDarkTheme(string? theme)
@@ -229,19 +251,109 @@ public sealed class MainWindow : Window, IComponentConnector
 		}
 	}
 
+	internal void AttachSearchBoxToTitleBar(TextBox box)
+	{
+		if (AppTitleBar == null || box == null)
+		{
+			return;
+		}
+		if (VisualTreeHelper.GetParent(box) is Panel oldPanel)
+		{
+			oldPanel.Children.Remove(box);
+		}
+		else if (VisualTreeHelper.GetParent(box) is Border oldBorder && ReferenceEquals(oldBorder.Child, box))
+		{
+			oldBorder.Child = null;
+		}
+		if (!AppTitleBar.Children.Contains(box))
+		{
+			AppTitleBar.Children.Add(box);
+		}
+		AttachTitleBarBrand();
+		box.Resources["TextControlBorderBrushFocused"] = ThemeService.AccentBrush(!ThemeService.IsLight());
+		box.Resources["TextControlBorderBrushFocusedBottom"] = ThemeService.AccentBrush(!ThemeService.IsLight());
+		Grid.SetRow(box, 0);
+		Grid.SetRowSpan(box, Math.Max(1, AppTitleBar.RowDefinitions.Count));
+		Grid.SetColumn(box, 0);
+		Grid.SetColumnSpan(box, Math.Max(1, AppTitleBar.ColumnDefinitions.Count));
+		box.HorizontalAlignment = HorizontalAlignment.Center;
+		box.VerticalAlignment = VerticalAlignment.Center;
+		box.Margin = new Thickness(0.0);
+		box.Width = 360.0;
+		box.MinHeight = 32.0;
+		box.Height = 32.0;
+		box.CornerRadius = new CornerRadius(8.0);
+		Canvas.SetZIndex(box, 50);
+	}
+
+	private void AttachTitleBarBrand()
+	{
+		if (AppTitleBar == null || _titleBrandIcon != null)
+		{
+			return;
+		}
+		StackPanel brand = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 10.0,
+			HorizontalAlignment = HorizontalAlignment.Left,
+			VerticalAlignment = VerticalAlignment.Center,
+			Margin = new Thickness(14.0, 0.0, 0.0, 0.0),
+			IsHitTestVisible = false
+		};
+		_titleBrandIcon = new Image
+		{
+			Width = 32.0,
+			Height = 32.0,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		_titleBrandText = new TextBlock
+		{
+			Text = Localization.T("@product"),
+			FontSize = 14.5,
+			FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		brand.Children.Add(_titleBrandIcon);
+		brand.Children.Add(_titleBrandText);
+		Grid.SetRow(brand, 0);
+		Grid.SetRowSpan(brand, Math.Max(1, AppTitleBar.RowDefinitions.Count));
+		Grid.SetColumn(brand, 0);
+		Grid.SetColumnSpan(brand, Math.Max(1, AppTitleBar.ColumnDefinitions.Count));
+		Canvas.SetZIndex(brand, 30);
+		AppTitleBar.Children.Add(brand);
+		UpdateTitleBarBrand();
+	}
+
+	private void UpdateTitleBarBrand()
+	{
+		if (_titleBrandIcon == null)
+		{
+			return;
+		}
+		bool light = RootGrid != null && RootGrid.ActualTheme != ElementTheme.Dark;
+		_titleBrandIcon.Source = new BitmapImage(ThemeService.BrandGlyphUri(light));
+		if (_titleBrandText != null)
+		{
+			_titleBrandText.Foreground = OfficialTheme.Brush(!light, "TextFillColorPrimaryBrush", "TextFillColorPrimary");
+			_titleBrandText.Tag = "yl-accent";
+		}
+	}
+
 	private void ApplyCaptionColors()
 	{
+		UpdateTitleBarBrand();
 		AppWindowTitleBar titleBar = AppWindow.TitleBar;
-		bool flag = RootGrid.ActualTheme == ElementTheme.Dark;
-		Color value = (flag ? ColorHelper.FromArgb(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue) : ColorHelper.FromArgb(byte.MaxValue, 26, 26, 26));
+		bool dark = RootGrid.ActualTheme == ElementTheme.Dark;
+		Color foreground = OfficialTheme.Color(dark, "TextFillColorPrimary", "TextFillColorPrimaryBrush");
 		titleBar.ButtonBackgroundColor = Colors.Transparent;
 		titleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-		titleBar.ButtonForegroundColor = value;
-		titleBar.ButtonInactiveForegroundColor = (flag ? ColorHelper.FromArgb(102, byte.MaxValue, byte.MaxValue, byte.MaxValue) : ColorHelper.FromArgb(102, 0, 0, 0));
-		titleBar.ButtonHoverBackgroundColor = (flag ? ColorHelper.FromArgb(26, byte.MaxValue, byte.MaxValue, byte.MaxValue) : ColorHelper.FromArgb(20, 0, 0, 0));
-		titleBar.ButtonHoverForegroundColor = value;
-		titleBar.ButtonPressedBackgroundColor = (flag ? ColorHelper.FromArgb(51, byte.MaxValue, byte.MaxValue, byte.MaxValue) : ColorHelper.FromArgb(34, 0, 0, 0));
-		titleBar.ButtonPressedForegroundColor = value;
+		titleBar.ButtonForegroundColor = foreground;
+		titleBar.ButtonInactiveForegroundColor = OfficialTheme.Color(dark, "TextFillColorDisabled", "TextFillColorSecondary");
+		titleBar.ButtonHoverBackgroundColor = OfficialTheme.Color(dark, "SubtleFillColorSecondary", "SubtleFillColorSecondaryBrush");
+		titleBar.ButtonHoverForegroundColor = foreground;
+		titleBar.ButtonPressedBackgroundColor = OfficialTheme.Color(dark, "SubtleFillColorTertiary", "SubtleFillColorTertiaryBrush");
+		titleBar.ButtonPressedForegroundColor = foreground;
 	}
 
 	public void ApplyMaterial(string key)
@@ -256,21 +368,36 @@ public sealed class MainWindow : Window, IComponentConnector
 		if (!((backdropType == BackdropType.Mica || backdropType == BackdropType.MicaAlt) ? BackdropService.IsMicaSupported : BackdropService.IsAcrylicSupported))
 		{
 			_backdrops.Remove();
-			RootGrid.Background = new SolidColorBrush((RootGrid.ActualTheme == ElementTheme.Dark) ? Color.FromArgb(byte.MaxValue, 32, 32, 32) : Color.FromArgb(byte.MaxValue, 243, 243, 243));
+			RootGrid.Background = OfficialTheme.Brush(IsDarkTheme(SettingsService.Current.Theme), "SolidBackgroundFillColorBaseBrush", "SolidBackgroundFillColorBase");
 		}
 		else
 		{
-			RootGrid.Background = null;
+			RootGrid.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 			_backdrops.Apply(this, backdropType, CurrentCustomization);
-			_backdrops.SyncTheme(IsDarkTheme(SettingsService.Current.Theme));
+			if (_backdrops.IsAttached)
+			{
+				_backdrops.SyncTheme(IsDarkTheme(SettingsService.Current.Theme));
+			}
+			else
+			{
+				RootGrid.Background = OfficialTheme.Brush(IsDarkTheme(SettingsService.Current.Theme), "SolidBackgroundFillColorBaseBrush", "SolidBackgroundFillColorBase");
+			}
 		}
 	}
 
 	public void UpdateTint()
 	{
+		BackdropCustomization customization = CurrentCustomization;
 		if (_backdrops.IsAttached)
 		{
-			_backdrops.UpdateCustomization(CurrentCustomization);
+			if (customization.HasEffectiveTint)
+			{
+				_backdrops.UpdateCustomization(customization);
+			}
+			else if (_backdrops.IsCustomApplied)
+			{
+				ApplyMaterial(SettingsService.Current.Material);
+			}
 		}
 		else
 		{
@@ -307,7 +434,24 @@ public sealed class MainWindow : Window, IComponentConnector
 
 	public void ApplyTypography()
 	{
+		TypographyService.ApplyTextColor(RootGrid);
 		TypographyService.Apply(RootGrid);
+	}
+
+	internal void ApplyFontColor()
+	{
+		TypographyService.ApplyTextColor(RootGrid);
+		Section.RefreshFontColor();
+	}
+
+	internal void ApplyThemeAccent()
+	{
+		Section.RefreshThemeAccent();
+	}
+
+	internal void ApplyCustomOrder()
+	{
+		Section.ReloadCustomOrder();
 	}
 
 	public void ApplyTrayIcons()
@@ -429,6 +573,7 @@ public sealed class MainWindow : Window, IComponentConnector
 			Status = status,
 			Actions = list,
 			SeparateIcons = !SettingsService.Current.Integrated,
+			GroupOrder = SettingsService.TrayGroupOrder,
 			Toggles = new List<TrayToggleItem>
 			{
 				new TrayToggleItem
@@ -448,11 +593,6 @@ public sealed class MainWindow : Window, IComponentConnector
 			},
 			Footers = new List<TrayFooterItem>
 			{
-				new TrayFooterItem
-				{
-					Label = Localization.T("命令面板"),
-					Command = OpenCommandPalette
-				},
 				new TrayFooterItem
 				{
 					Label = Localization.T("主界面"),

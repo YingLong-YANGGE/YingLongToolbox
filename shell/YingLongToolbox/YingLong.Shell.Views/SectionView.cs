@@ -1146,6 +1146,12 @@ public sealed class SectionView : UserControl, IComponentConnector
 
 	private readonly List<NavChip> _leftChips = new List<NavChip>();
 
+	private ReorderDrag? _topDrag;
+
+	private ReorderDrag? _menuDrag;
+
+	private ReorderDrag? _leftDrag;
+
 	private Button? _healthFixButton;
 
 	private Button? _healthReportButton;
@@ -1171,6 +1177,8 @@ public sealed class SectionView : UserControl, IComponentConnector
 
 		public Button Button { get; init; } = null!;
 
+		public FrameworkElement? Container { get; init; }
+
 		public Border? Marker { get; init; }
 
 		public TextBlock? Label { get; init; }
@@ -1180,6 +1188,8 @@ public sealed class SectionView : UserControl, IComponentConnector
 		public bool MenuMode { get; init; }
 
 		public bool LeftMode { get; init; }
+
+		public bool RawLabel { get; init; }
 	}
 
 	private bool _powerLoaded;
@@ -1404,17 +1414,9 @@ public sealed class SectionView : UserControl, IComponentConnector
 		ApplyNavPlacement();
 	}
 
-	private static Brush ResourceBrush(string key, string? fallbackKey = null)
+	private Brush ResourceBrush(string key, string? fallbackKey = null)
 	{
-		if (Application.Current.Resources.TryGetValue(key, out object value) && value is Brush brush)
-		{
-			return brush;
-		}
-		if (fallbackKey != null && Application.Current.Resources.TryGetValue(fallbackKey, out object value2) && value2 is Brush brush2)
-		{
-			return brush2;
-		}
-		return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		return OfficialTheme.Brush(ActualTheme == ElementTheme.Dark, key, fallbackKey);
 	}
 
 	private void SetupNavPlacementHost()
@@ -1454,8 +1456,29 @@ public sealed class SectionView : UserControl, IComponentConnector
 		BuildTopBarHost();
 		BuildMenuRailHost();
 		BuildLeftRailHost();
+		RepositionSearchBox();
 		UpdateStaticNavLabels();
 		BuildTopBarChips();
+	}
+
+	private void RepositionSearchBox()
+	{
+		if (SearchBox == null)
+		{
+			return;
+		}
+		if (Host != null)
+		{
+			Host.AttachSearchBoxToTitleBar(SearchBox);
+			return;
+		}
+		if (_contentGrid == null)
+		{
+			return;
+		}
+		SearchBox.HorizontalAlignment = HorizontalAlignment.Center;
+		SearchBox.VerticalAlignment = VerticalAlignment.Top;
+		SearchBox.Margin = new Thickness(0.0, 4.0, 0.0, 0.0);
 	}
 
 	private static double NavScaleFactor
@@ -1471,13 +1494,15 @@ public sealed class SectionView : UserControl, IComponentConnector
 		}
 	}
 
+	private static double TopNavScale => Math.Clamp(NavScaleFactor, 0.86, 1.0);
+
 	private void BuildTopBarHost()
 	{
 		if (_rootGrid == null)
 		{
 			return;
 		}
-		double scale = NavScaleFactor;
+		double scale = TopNavScale;
 		_topBarHost = new Grid
 		{
 			Visibility = Visibility.Collapsed,
@@ -1509,6 +1534,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 			VerticalAlignment = VerticalAlignment.Center
 		};
 		_topNavScroller.Content = _topNavStack;
+		_topDrag = new ReorderDrag(_topNavStack, _topNavScroller, CreateNavProxy, OnNavDropped);
 		_topNavScroller.PointerWheelChanged += (object _, PointerRoutedEventArgs e) =>
 		{
 			int wheelDelta = e.GetCurrentPoint(_topNavScroller).Properties.MouseWheelDelta;
@@ -1543,7 +1569,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 		_menuRailHost = new Grid
 		{
 			Visibility = Visibility.Collapsed,
-			Width = Math.Round(92.0 * scale)
+			Width = Math.Round(((Localization.Current == UiLanguage.English) ? 136.0 : 92.0) * scale)
 		};
 		_menuRailHost.RowDefinitions.Add(new RowDefinition
 		{
@@ -1571,6 +1597,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 			VerticalAlignment = VerticalAlignment.Top
 		};
 		_menuNavScroller.Content = _menuNavStack;
+		_menuDrag = new ReorderDrag(_menuNavStack, _menuNavScroller, CreateNavProxy, OnNavDropped);
 		Grid.SetRow(_menuNavScroller, 0);
 		_menuRailHost.Children.Add(_menuNavScroller);
 		_menuSettingsChip = CreateSettingsChip(menuMode: true, out FrameworkElement menuSettingsVisual);
@@ -1618,6 +1645,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 			VerticalAlignment = VerticalAlignment.Top
 		};
 		_leftNavScroller.Content = _leftNavStack;
+		_leftDrag = new ReorderDrag(_leftNavStack, _leftNavScroller, CreateNavProxy, OnNavDropped);
 		Grid.SetRow(_leftNavScroller, 0);
 		_leftRailHost.Children.Add(_leftNavScroller);
 		Grid.SetRow(_leftRailHost, 1);
@@ -1637,9 +1665,10 @@ public sealed class SectionView : UserControl, IComponentConnector
 			HorizontalContentAlignment = HorizontalAlignment.Center,
 			VerticalContentAlignment = VerticalAlignment.Center
 		};
-		button.Resources["ButtonBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-		button.Resources["ButtonBackgroundPointerOver"] = ResourceBrush("SubtleFillColorSecondaryBrush");
-		button.Resources["ButtonBackgroundPressed"] = ResourceBrush("SubtleFillColorTertiaryBrush");
+		Brush transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+		button.Resources["ButtonBackground"] = transparent;
+		button.Resources["ButtonBackgroundPointerOver"] = transparent;
+		button.Resources["ButtonBackgroundPressed"] = transparent;
 		button.Resources["ButtonBorderBrush"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 		button.Resources["ButtonBorderBrushPointerOver"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 		button.Resources["ButtonBorderBrushPressed"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -1649,7 +1678,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 	private NavChip CreateSettingsChip(bool menuMode, out FrameworkElement visual)
 	{
 		double scale = NavScaleFactor;
-		double menuButtonWidth = Math.Round(80.0 * scale);
+		double menuButtonWidth = Math.Round(((Localization.Current == UiLanguage.English) ? 124.0 : 80.0) * scale);
 		double menuButtonHeight = Math.Round(48.0 * scale);
 		double menuOuterHeight = Math.Round(50.0 * scale);
 		double menuIconSize = Math.Round(20.0 * scale);
@@ -1764,6 +1793,8 @@ public sealed class SectionView : UserControl, IComponentConnector
 		_menuNavStack.Children.Clear();
 		_topChips.Clear();
 		_menuChips.Clear();
+		_topDrag?.Reset();
+		_menuDrag?.Reset();
 		foreach (NavItem navItem in _navItems)
 		{
 			AddNavChip(navItem, menuMode: false);
@@ -1780,10 +1811,26 @@ public sealed class SectionView : UserControl, IComponentConnector
 		UpdateTopNavSelection();
 	}
 
+	private static string ShortTopNavLabel(string title)
+	{
+		return title switch
+		{
+			"Power & startup" => "Power", 
+			"Desktop & tools" => "Desktop", 
+			"Settings & privacy" => "Privacy", 
+			"Network & battery" => "Network", 
+			"Hardware & Reinstall" => "Hardware", 
+			"Startup items" => "Startup", 
+			"System maintenance" => "Maintenance", 
+			"Quick Settings" => "Quick", 
+			_ => title, 
+		};
+	}
+
 	private void AddNavChip(NavItem item, bool menuMode)
 	{
-		double scale = NavScaleFactor;
-		double menuButtonWidth = Math.Round(80.0 * scale);
+		double scale = (menuMode ? NavScaleFactor : TopNavScale);
+		double menuButtonWidth = Math.Round(((Localization.Current == UiLanguage.English) ? 124.0 : 80.0) * scale);
 		double menuButtonHeight = Math.Round(48.0 * scale);
 		double menuOuterHeight = Math.Round(50.0 * scale);
 		double menuIconSize = Math.Round(22.0 * scale);
@@ -1806,9 +1853,12 @@ public sealed class SectionView : UserControl, IComponentConnector
 		};
 		FrameworkElement icon = CreateNavChipIcon(item, (menuMode ? menuIconSize : topIconSize));
 		content.Children.Add(icon);
+		string shortTopLabel = (!menuMode && Localization.Current == UiLanguage.English) ? ShortTopNavLabel(item.Title) : item.Title;
+		bool rawLabel = shortTopLabel != item.Title;
 		TextBlock label = new TextBlock
 		{
-			Text = item.Title,
+			Text = shortTopLabel,
+			Tag = (rawLabel ? "raw" : null),
 			FontSize = (menuMode ? menuFontSize : topFontSize),
 			HorizontalAlignment = HorizontalAlignment.Center,
 			VerticalAlignment = VerticalAlignment.Center,
@@ -1818,6 +1868,10 @@ public sealed class SectionView : UserControl, IComponentConnector
 		content.Children.Add(label);
 		Button button = CreateFlatButton(content, (menuMode ? new CornerRadius(menuRadius) : new CornerRadius(topRadius)), (menuMode ? new Thickness(4.0) : topPadding));
 		button.Tag = item;
+		if (!menuMode && Localization.Current == UiLanguage.English)
+		{
+			ToolTipService.SetToolTip(button, item.Title);
+		}
 		if (menuMode)
 		{
 			button.Width = menuButtonWidth;
@@ -1836,7 +1890,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 		};
 		Border marker = new Border
 		{
-			Background = ResourceBrush("AccentFillColorDefaultBrush"),
+			Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
 			Visibility = Visibility.Collapsed,
 			IsHitTestVisible = false
 		};
@@ -1881,18 +1935,22 @@ public sealed class SectionView : UserControl, IComponentConnector
 			Item = item,
 			IsSettings = false,
 			Button = button,
+			Container = outer,
 			Marker = marker,
 			Label = label,
 			Icon = icon,
-			MenuMode = menuMode
+			MenuMode = menuMode,
+			RawLabel = rawLabel
 		};
 		if (menuMode)
 		{
 			_menuChips.Add(chip);
+			_menuDrag?.Attach(item.Key, button, outer, allowDrag: true);
 		}
 		else
 		{
 			_topChips.Add(chip);
+			_topDrag?.Attach(item.Key, button, outer, allowDrag: true);
 		}
 	}
 
@@ -1952,6 +2010,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 		double scale = NavScaleFactor;
 		_leftNavStack.Children.Clear();
 		_leftChips.Clear();
+		_leftDrag?.Reset();
 		if (_leftSettingsVisual != null)
 		{
 			_leftRailHost.Children.Remove(_leftSettingsVisual);
@@ -1964,6 +2023,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 		}
 		_leftSettingsChip = CreateLeftSettingsChip(iconOnly, scale, out FrameworkElement settingsVisual);
 		_leftSettingsVisual = settingsVisual;
+		_leftChips.Add(_leftSettingsChip);
 		Grid.SetRow(settingsVisual, 1);
 		Grid.SetColumn(settingsVisual, 0);
 		_leftRailHost.Children.Add(settingsVisual);
@@ -2013,17 +2073,83 @@ public sealed class SectionView : UserControl, IComponentConnector
 		{
 			ActivateNavItem(item);
 		};
+		Grid outer = new Grid
+		{
+			HorizontalAlignment = HorizontalAlignment.Stretch
+		};
+		outer.Children.Add(button);
 		NavChip chip = new NavChip
 		{
 			Item = item,
 			IsSettings = false,
 			Button = button,
+			Container = outer,
 			Label = label,
 			Icon = icon,
 			LeftMode = true
 		};
 		_leftChips.Add(chip);
-		_leftNavStack.Children.Add(button);
+		_leftNavStack.Children.Add(outer);
+		_leftDrag?.Attach(item.Key, button, outer, allowDrag: true);
+	}
+
+	private FrameworkElement CreateNavProxy(string key)
+	{
+		NavItem? item = _navItems.FirstOrDefault((NavItem n) => n.Key == key);
+		StackPanel panel = new StackPanel
+		{
+			Orientation = Orientation.Horizontal,
+			Spacing = 7.0,
+			VerticalAlignment = VerticalAlignment.Center
+		};
+		if (item != null)
+		{
+			FrameworkElement icon = CreateNavChipIcon(item, 16.0);
+			Color accentColor = ThemeService.AccentColor(ThemeService.IsLight());
+			if (icon is Path path)
+			{
+				path.Fill = new SolidColorBrush(accentColor);
+			}
+			else if (icon is FontIcon fontIcon)
+			{
+				fontIcon.Foreground = new SolidColorBrush(accentColor);
+			}
+			panel.Children.Add(icon);
+			panel.Children.Add(new TextBlock
+			{
+				Text = item.Title,
+				FontSize = 13.5,
+				FontWeight = FontWeights.SemiBold,
+				Foreground = OfficialTheme.Brush(ActualTheme == ElementTheme.Dark, "TextFillColorPrimaryBrush", "TextFillColorPrimary"),
+				VerticalAlignment = VerticalAlignment.Center
+			});
+		}
+		return panel;
+	}
+
+	private void OnNavDropped(List<string> keys)
+	{
+		SettingsService.SetNavOrder(keys);
+		List<NavItem> reordered = new List<NavItem>();
+		foreach (string key in keys)
+		{
+			NavItem? found = _navItems.FirstOrDefault((NavItem n) => n.Key == key);
+			if (found != null)
+			{
+				reordered.Add(found);
+			}
+		}
+		foreach (NavItem item in _navItems)
+		{
+			if (!reordered.Contains(item))
+			{
+				reordered.Add(item);
+			}
+		}
+		_navItems = reordered;
+		BuildTopBarChips();
+		BuildLeftRailChips();
+		UpdateTopNavSelection();
 	}
 
 	private NavChip CreateLeftSettingsChip(bool iconOnly, double scale, out FrameworkElement visual)
@@ -2094,6 +2220,10 @@ public sealed class SectionView : UserControl, IComponentConnector
 
 	private void ActivateNavItem(NavItem item)
 	{
+		if (_topDrag?.ConsumeSuppressedClick() == true || _menuDrag?.ConsumeSuppressedClick() == true || _leftDrag?.ConsumeSuppressedClick() == true)
+		{
+			return;
+		}
 		_suppressSelection = true;
 		Nav.SelectedItem = item;
 		_suppressSelection = false;
@@ -2122,41 +2252,81 @@ public sealed class SectionView : UserControl, IComponentConnector
 	private void UpdateTopNavSelection()
 	{
 		bool settingsActive = _current?.Page == NavPage.Settings;
-		Brush accent = ResourceBrush("AccentFillColorDefaultBrush");
 		bool dark = ActualTheme == ElementTheme.Dark;
-		Color baseColor = (dark ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0));
-		Brush primary = new SolidColorBrush((dark ? Color.FromArgb(255, 224, 224, 224) : Color.FromArgb(255, 40, 40, 40)));
-		Brush selectedBackground = new SolidColorBrush(Color.FromArgb((byte)(dark ? 28 : 16), baseColor.R, baseColor.G, baseColor.B));
-		Brush hoverBackground = new SolidColorBrush(Color.FromArgb((byte)(dark ? 20 : 11), baseColor.R, baseColor.G, baseColor.B));
-		Brush pressedBackground = new SolidColorBrush(Color.FromArgb((byte)(dark ? 30 : 18), baseColor.R, baseColor.G, baseColor.B));
+		Brush accent = ThemeService.AccentBrush(!dark);
+		Brush primary = OfficialTheme.Brush(dark, "TextFillColorPrimaryBrush", "TextFillColorPrimary");
 		Brush transparent = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-		UpdateNavChips(_topChips, settingsActive, accent, primary, selectedBackground, hoverBackground, pressedBackground, transparent);
-		UpdateNavChips(_menuChips, settingsActive, accent, primary, selectedBackground, hoverBackground, pressedBackground, transparent);
-		UpdateNavChips(_leftChips, settingsActive, accent, primary, selectedBackground, hoverBackground, pressedBackground, transparent);
+		UpdateNavChips(_topChips, settingsActive, accent, primary, transparent);
+		UpdateNavChips(_menuChips, settingsActive, accent, primary, transparent);
+		UpdateNavChips(_leftChips, settingsActive, accent, primary, transparent);
+		EnsureTopChipVisible();
+		if (_topBarHost != null)
+		{
+			_topBarHost.Background = transparent;
+		}
 	}
 
-	private void UpdateNavChips(List<NavChip> chips, bool settingsActive, Brush accent, Brush primary, Brush selectedBackground, Brush hoverBackground, Brush pressedBackground, Brush transparent)
+	private void EnsureTopChipVisible()
+	{
+		if (_topNavScroller == null || _topNavStack == null || !_topNavScroller.IsLoaded)
+		{
+			return;
+		}
+		NavChip selected = _topChips.FirstOrDefault((NavChip c) => !c.IsSettings && ChipMatches(c, _current));
+		if (selected?.Container == null)
+		{
+			return;
+		}
+		FrameworkElement target = selected.Container;
+		DispatcherQueue.TryEnqueue(() =>
+		{
+			try
+			{
+				if (!target.IsLoaded || _topNavScroller.ScrollableWidth <= 0.5)
+				{
+					return;
+				}
+				double left = target.TransformToVisual(_topNavStack).TransformPoint(default).X;
+				double viewport = _topNavScroller.ViewportWidth;
+				if (left < _topNavScroller.HorizontalOffset || left + target.ActualWidth > _topNavScroller.HorizontalOffset + viewport)
+				{
+					double desired = left - Math.Max(0.0, (viewport - target.ActualWidth) * 0.5);
+					double max = Math.Max(0.0, _topNavScroller.ScrollableWidth);
+					_topNavScroller.ChangeView(Math.Clamp(desired, 0.0, max), null, null, false);
+				}
+			}
+			catch
+			{
+			}
+		});
+	}
+
+	private void UpdateNavChips(List<NavChip> chips, bool settingsActive, Brush accent, Brush primary, Brush transparent)
 	{
 		foreach (NavChip chip in chips)
 		{
 			bool selected = (chip.IsSettings ? settingsActive : ChipMatches(chip, _current));
 			if (chip.Marker != null)
 			{
-				chip.Marker.Visibility = (selected ? Visibility.Visible : Visibility.Collapsed);
+				chip.Marker.Background = transparent;
+				chip.Marker.Visibility = Visibility.Collapsed;
 			}
 			Brush foreground = (selected ? accent : primary);
 			if (chip.Label != null)
 			{
 				chip.Label.Foreground = foreground;
 				chip.Label.FontWeight = (selected ? FontWeights.SemiBold : FontWeights.Normal);
+				chip.Label.Tag = (chip.RawLabel ? (selected ? "yl-accent-raw" : "raw") : (selected ? "yl-accent" : null));
 			}
 			if (chip.Icon != null)
 			{
 				ApplyNavIconBrush(chip.Icon, foreground);
+				chip.Icon.Tag = (selected ? "yl-accent" : null);
 			}
-			chip.Button.Resources["ButtonBackgroundPointerOver"] = hoverBackground;
-			chip.Button.Resources["ButtonBackgroundPressed"] = pressedBackground;
-			chip.Button.Background = (((chip.MenuMode || chip.LeftMode) && selected) ? selectedBackground : transparent);
+			chip.Button.Resources["ButtonBackground"] = transparent;
+			chip.Button.Resources["ButtonBackgroundPointerOver"] = transparent;
+			chip.Button.Resources["ButtonBackgroundPressed"] = transparent;
+			chip.Button.Background = transparent;
 		}
 	}
 
@@ -2191,6 +2361,9 @@ public sealed class SectionView : UserControl, IComponentConnector
 		_menuNavScroller = null;
 		_topNavStack = null;
 		_menuNavStack = null;
+		_topDrag = null;
+		_menuDrag = null;
+		_leftDrag = null;
 		_leftNavScroller = null;
 		_leftNavStack = null;
 		_leftSettingsVisual = null;
@@ -2225,7 +2398,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 		{
 			_navSeparator.Visibility = (left ? Visibility.Visible : Visibility.Collapsed);
 		}
-		_brandPanel.Visibility = Visibility.Visible;
+		_brandPanel.Visibility = Visibility.Collapsed;
 		_topBarHost.Visibility = (top ? Visibility.Visible : Visibility.Collapsed);
 		_menuRailHost.Visibility = (menu ? Visibility.Visible : Visibility.Collapsed);
 		_leftRailHost.Visibility = (left ? Visibility.Visible : Visibility.Collapsed);
@@ -2479,20 +2652,88 @@ public sealed class SectionView : UserControl, IComponentConnector
 	{
 		List<NavItem> list = new List<NavItem>
 		{
-			new NavItem("概览中心", "\ue2c2", NavPage.Home)
+			new NavItem("概览中心", "\ue2c2", NavPage.Home, -1, null, "home")
 		};
 		for (int i = 0; i < ToolAction.Groups.Count; i++)
 		{
-			list.Add(new NavItem(ToolAction.Groups[i].Title, GroupGlyphs[i % GroupGlyphs.Length], NavPage.Group, i));
+			list.Add(new NavItem(ToolAction.Groups[i].Title, GroupGlyphs[i % GroupGlyphs.Length], NavPage.Group, i, null, "group:" + i));
 		}
-		list.Add(new NavItem("常用与隐私", "\ue434", NavPage.Adjust));
-		list.Add(new NavItem("上网与电池", "\ue4ea", NavPage.Rescue));
-		list.Add(new NavItem("硬件与重装", "\ue610", NavPage.SysInfo));
-		list.Add(new NavItem(ToolAction.StartupItems.Title, "\ue3fe", NavPage.Startup));
-		list.Add(new NavItem("系统维护", "\ue5d4", NavPage.Maintain));
-		list.Add(new NavItem("快捷设定", "\ue00c", NavPage.Toolkit));
+		list.Add(new NavItem("常用与隐私", "\ue434", NavPage.Adjust, -1, null, "adjust"));
+		list.Add(new NavItem("上网与电池", "\ue4ea", NavPage.Rescue, -1, null, "rescue"));
+		list.Add(new NavItem("硬件与重装", "\ue610", NavPage.SysInfo, -1, null, "sysinfo"));
+		list.Add(new NavItem(ToolAction.StartupItems.Title, "\ue3fe", NavPage.Startup, -1, null, "startup"));
+		list.Add(new NavItem("系统维护", "\ue5d4", NavPage.Maintain, -1, null, "maintain"));
+		list.Add(new NavItem("快捷设定", "\ue00c", NavPage.Toolkit, -1, null, "toolkit"));
+		IReadOnlyList<string> navOrder = SettingsService.NavOrder;
+		if (navOrder.Count > 0)
+		{
+			list = list.OrderBy(delegate(NavItem item)
+			{
+				int num = -1;
+				for (int j = 0; j < navOrder.Count; j++)
+				{
+					if (navOrder[j] == item.Key)
+					{
+						num = j;
+						break;
+					}
+				}
+				return (num < 0) ? int.MaxValue : num;
+			}).ToList();
+		}
 		return list;
 	}
+
+	internal static List<(string Key, string LabelKey)> NavOrderCatalog()
+	{
+		List<(string, string)> list = new List<(string, string)> { ("home", "概览中心") };
+		for (int i = 0; i < ToolAction.Groups.Count; i++)
+		{
+			list.Add(("group:" + i, ToolAction.Groups[i].Title));
+		}
+		list.Add(("adjust", "常用与隐私"));
+		list.Add(("rescue", "上网与电池"));
+		list.Add(("sysinfo", "硬件与重装"));
+		list.Add(("startup", ToolAction.StartupItems.Title));
+		list.Add(("maintain", "系统维护"));
+		list.Add(("toolkit", "快捷设定"));
+		return list;
+	}
+
+	internal static List<(string HubKey, string[] TabKeys)> HubTabCatalog()
+	{
+		return new List<(string, string[])>
+		{
+			("常用与隐私", new string[3] { "常用设置", "隐私与推荐", "Windows 更新" }),
+			("上网与电池", new string[3] { "上网急救", "网络进阶", "电池健康" }),
+			("系统维护", new string[5] { "错误日志", "计划任务", "还原点", "服务管理", "进程与连接" }),
+			("快捷设定", new string[3] { "倒计时", "托盘操作", "全局热键" }),
+			("硬件与重装", new string[2] { "硬件信息", "重装清单" })
+		};
+	}
+
+	internal void ReloadCustomOrder()
+	{
+		RebuildForLanguage();
+	}
+
+	internal void RefreshFontColor()
+	{
+		TypographyService.ApplyTextColor(this);
+		TypographyService.Apply(this);
+		SettingsPage?.RefreshFontColorUi();
+	}
+
+	internal void RefreshThemeAccent()
+	{
+		UpdateTopNavSelection();
+		if (_current != null && _current.Page != NavPage.Settings)
+		{
+			ShowPage(_current);
+		}
+	}
+
+	private SettingsView? SettingsPage => _settingsPage;
 
 	internal void RebuildForLanguage()
 	{
@@ -2517,7 +2758,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 		List<NavItem> list = CreateNavItems();
 		_navItems = list;
 		Nav.ItemsSource = list;
-		BuildTopBarChips();
+		ApplyNavSize();
 		if (current != null && current.Page == NavPage.Settings)
 		{
 			_suppressSelection = true;
@@ -2625,8 +2866,16 @@ public sealed class SectionView : UserControl, IComponentConnector
 			ResultText.Text = $"{FeatureCount} 项功能";
 			break;
 		}
-		Host?.ApplyTypography();
 		UpdateTopNavSelection();
+		Host?.ApplyTypography();
+		if (PageHost.Visibility == Visibility.Visible && PageHost.Content is FrameworkElement pageContent)
+		{
+			FluentMotion.FadeSlideIn(pageContent, 8.0, 160.0);
+		}
+		else if (GroupScroller.Visibility == Visibility.Visible)
+		{
+			FluentMotion.FadeSlideIn(GroupScroller, 8.0, 160.0);
+		}
 	}
 
 	private void ShowEmbedded(FrameworkElement page)
@@ -2876,13 +3125,14 @@ public sealed class SectionView : UserControl, IComponentConnector
 		{
 			ColumnSpacing = 12.0
 		};
+		bool english = Localization.Current == UiLanguage.English;
 		grid.ColumnDefinitions.Add(new ColumnDefinition
 		{
-			Width = new GridLength(120.0)
+			Width = new GridLength(english ? 176.0 : 120.0)
 		});
 		grid.ColumnDefinitions.Add(new ColumnDefinition
 		{
-			Width = new GridLength(164.0)
+			Width = new GridLength(english ? 188.0 : 164.0)
 		});
 		grid.ColumnDefinitions.Add(new ColumnDefinition
 		{
@@ -2906,13 +3156,13 @@ public sealed class SectionView : UserControl, IComponentConnector
 			VerticalAlignment = VerticalAlignment.Center,
 			TextTrimming = TextTrimming.CharacterEllipsis
 		};
-		bool flag = ActualTheme != ElementTheme.Dark;
-		SolidColorBrush solidColorBrush = item.State switch
+		bool dark = ActualTheme == ElementTheme.Dark;
+		SolidColorBrush? solidColorBrush = item.State switch
 		{
-			HealthState.Bad => new SolidColorBrush(flag ? Color.FromArgb(byte.MaxValue, 196, 43, 28) : Color.FromArgb(byte.MaxValue, byte.MaxValue, 153, 164)), 
-			HealthState.Warn => new SolidColorBrush(flag ? Color.FromArgb(byte.MaxValue, 199, 122, 0) : Color.FromArgb(byte.MaxValue, byte.MaxValue, 185, 0)), 
-			HealthState.Skip => new SolidColorBrush(flag ? Color.FromArgb(byte.MaxValue, 138, 138, 138) : Color.FromArgb(byte.MaxValue, 176, 176, 176)), 
-			_ => null, 
+			HealthState.Bad => OfficialTheme.Brush(dark, "SystemFillColorCriticalBrush", "SystemFillColorCritical") as SolidColorBrush,
+			HealthState.Warn => OfficialTheme.Brush(dark, "SystemFillColorCautionBrush", "SystemFillColorCaution") as SolidColorBrush,
+			HealthState.Skip => OfficialTheme.Brush(dark, "SystemFillColorNeutralBrush", "SystemFillColorNeutral") as SolidColorBrush,
+			_ => null,
 		};
 		TextBlock textBlock3 = new TextBlock
 		{
@@ -2920,7 +3170,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 			FontSize = 11.5,
 			VerticalAlignment = VerticalAlignment.Center,
 			TextTrimming = TextTrimming.CharacterEllipsis,
-			Foreground = (solidColorBrush ?? new SolidColorBrush(flag ? Color.FromArgb(byte.MaxValue, 93, 93, 93) : Color.FromArgb(byte.MaxValue, 200, 200, 200)))
+			Foreground = solidColorBrush ?? OfficialTheme.Brush(dark, "TextFillColorSecondaryBrush", "TextFillColorSecondary")
 		};
 		Grid.SetColumn(textBlock, 0);
 		Grid.SetColumn(textBlock2, 1);
@@ -3208,7 +3458,7 @@ public sealed class SectionView : UserControl, IComponentConnector
 
 	private void UpdateFooterSelection(bool active)
 	{
-		SettingsEntry.Background = (active ? ((Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"]) : new SolidColorBrush(Colors.Transparent));
+		SettingsEntry.Background = active ? OfficialTheme.Brush(ActualTheme == ElementTheme.Dark, "SubtleFillColorSecondaryBrush", "SubtleFillColorSecondary") : new SolidColorBrush(Colors.Transparent);
 		SettingsEntryText.FontWeight = (active ? FontWeights.SemiBold : FontWeights.Normal);
 	}
 

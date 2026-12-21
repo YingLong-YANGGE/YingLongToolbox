@@ -466,14 +466,14 @@ public sealed class CountdownWindow : Window, IComponentConnector
 		if (!((backdropType == BackdropType.Mica || backdropType == BackdropType.MicaAlt) ? BackdropService.IsMicaSupported : BackdropService.IsAcrylicSupported) || !SkipPopupForBackdrop)
 		{
 			_backdrops.Remove();
-			RootGrid.Background = new SolidColorBrush((RootGrid.ActualTheme == ElementTheme.Dark) ? Color.FromArgb(byte.MaxValue, 32, 32, 32) : Color.FromArgb(byte.MaxValue, 243, 243, 243));
+			RootGrid.Background = OfficialTheme.Brush(RootGrid.ActualTheme == ElementTheme.Dark, "SolidBackgroundFillColorBaseBrush", "SolidBackgroundFillColorBase");
 			return;
 		}
 		RootGrid.Background = null;
 		_backdrops.Apply(this, backdropType, BackdropService.CustomizationFromSettings());
 		if (!_backdrops.IsAttached)
 		{
-			RootGrid.Background = new SolidColorBrush((RootGrid.ActualTheme == ElementTheme.Dark) ? Color.FromArgb(byte.MaxValue, 32, 32, 32) : Color.FromArgb(byte.MaxValue, 243, 243, 243));
+			RootGrid.Background = OfficialTheme.Brush(RootGrid.ActualTheme == ElementTheme.Dark, "SolidBackgroundFillColorBaseBrush", "SolidBackgroundFillColorBase");
 		}
 	}
 

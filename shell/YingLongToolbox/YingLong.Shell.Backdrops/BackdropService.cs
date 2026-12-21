@@ -19,6 +19,8 @@ public sealed class BackdropService : IDisposable
 
 		public FrameworkElement? Root { get; init; }
 
+		public bool CustomApplied { get; set; }
+
 		public bool IsDisposed { get; private set; }
 
 		public void OnActivated(object sender, WindowActivatedEventArgs args)
@@ -70,6 +72,8 @@ public sealed class BackdropService : IDisposable
 
 	public bool IsAttached => _context != null;
 
+	public bool IsCustomApplied => _context != null && _context.CustomApplied;
+
 	public static BackdropType TypeFromKey(string key)
 	{
 		return key switch
@@ -84,7 +88,7 @@ public sealed class BackdropService : IDisposable
 	public static BackdropCustomization CustomizationFromSettings()
 	{
 		AppSettings current = SettingsService.Current;
-		if (!current.UseCustomTint)
+		if (!current.UseCustomTint || (current.TintOpacity <= 0.0001 && current.LuminosityOpacity <= 0.0001 && ThemeService.IsLight()))
 		{
 			return new BackdropCustomization(UseCustomTint: false, BackdropSettings.DefaultTintColor, 0.6, 0.3);
 		}
@@ -104,11 +108,11 @@ public sealed class BackdropService : IDisposable
 				{
 					Kind = ((type == BackdropType.MicaAlt) ? MicaKind.BaseAlt : MicaKind.Base)
 				};
-				if (customization.UseCustomTint)
+				if (customization.HasEffectiveTint)
 				{
 					ApplyTo(controller2, customization);
 				}
-				Attach(window, controller2);
+				Attach(window, controller2, customization.HasEffectiveTint);
 			}
 			break;
 		case BackdropType.Acrylic:
@@ -119,11 +123,11 @@ public sealed class BackdropService : IDisposable
 				{
 					Kind = ((type != BackdropType.AcrylicThin) ? DesktopAcrylicKind.Base : DesktopAcrylicKind.Thin)
 				};
-				if (customization.UseCustomTint)
+				if (customization.HasEffectiveTint)
 				{
 					ApplyTo(controller, customization);
 				}
-				Attach(window, controller);
+				Attach(window, controller, customization.HasEffectiveTint);
 			}
 			break;
 		}
@@ -131,7 +135,7 @@ public sealed class BackdropService : IDisposable
 
 	public void UpdateCustomization(BackdropCustomization customization)
 	{
-		if (_context == null)
+		if (_context == null || !customization.HasEffectiveTint)
 		{
 			return;
 		}
@@ -141,11 +145,13 @@ public sealed class BackdropService : IDisposable
 			if (controller is DesktopAcrylicController controller3)
 			{
 				ApplyTo(controller3, customization);
+				_context.CustomApplied = true;
 			}
 		}
 		else
 		{
 			ApplyTo(controller2, customization);
+			_context.CustomApplied = true;
 		}
 	}
 
@@ -184,7 +190,7 @@ public sealed class BackdropService : IDisposable
 		controller.FallbackColor = customization.FallbackColor;
 	}
 
-	private void Attach(Window window, ISystemBackdropController controller)
+	private void Attach(Window window, ISystemBackdropController controller, bool customApplied)
 	{
 		try
 		{
@@ -215,7 +221,8 @@ public sealed class BackdropService : IDisposable
 				Window = window,
 				Controller = controller,
 				Configuration = systemBackdropConfiguration,
-				Root = frameworkElement
+				Root = frameworkElement,
+				CustomApplied = customApplied
 			};
 			window.Activated += _context.OnActivated;
 			window.Closed += _context.OnClosed;

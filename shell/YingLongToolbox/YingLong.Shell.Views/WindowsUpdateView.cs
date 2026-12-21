@@ -226,8 +226,8 @@ public sealed class WindowsUpdateView : UserControl, IComponentConnector
 			return;
 		}
 		bool dark = card.ActualTheme == ElementTheme.Dark;
-		card.Background = new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(13, 255, 255, 255) : Windows.UI.Color.FromArgb(179, 255, 255, 255));
-		card.BorderBrush = new SolidColorBrush(dark ? Windows.UI.Color.FromArgb(25, 255, 255, 255) : Windows.UI.Color.FromArgb(15, 0, 0, 0));
+		card.Background = OfficialTheme.Brush(dark, "CardBackgroundFillColorDefaultBrush", "CardBackgroundFillColorDefault");
+		card.BorderBrush = OfficialTheme.Brush(dark, "CardStrokeColorDefaultBrush", "CardStrokeColorDefault");
 	}
 
 	private async void OnRepairComponentsClick(object sender, RoutedEventArgs e)

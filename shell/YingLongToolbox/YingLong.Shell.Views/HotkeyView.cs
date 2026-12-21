@@ -47,8 +47,6 @@ public sealed class HotkeyView : UserControl, IComponentConnector
 
 	private readonly Dictionary<string, TextBlock> _badges = new Dictionary<string, TextBlock>();
 
-	private readonly Brush _accentBrush;
-
 	private string? _recordingKey;
 
 	private static DateTime _recordedAt = DateTime.MinValue;
@@ -95,7 +93,6 @@ public sealed class HotkeyView : UserControl, IComponentConnector
 	public HotkeyView()
 	{
 		InitializeComponent();
-		_accentBrush = ((Application.Current.Resources.TryGetValue("AccentFillColorDefaultBrush", out var value) && value is Brush brush) ? brush : new SolidColorBrush(Color.FromArgb(byte.MaxValue, 0, 120, 212)));
 		BuildRows();
 		Loaded += (object _, RoutedEventArgs _) =>
 		{
@@ -221,7 +218,7 @@ public sealed class HotkeyView : UserControl, IComponentConnector
 
 	private SolidColorBrush DangerBrush()
 	{
-		return new SolidColorBrush(IsDark ? Color.FromArgb(byte.MaxValue, byte.MaxValue, 153, 164) : Color.FromArgb(byte.MaxValue, 196, 43, 28));
+		return OfficialTheme.Brush(IsDark, "SystemFillColorCriticalBrush", "SystemFillColorCritical") as SolidColorBrush ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent);
 	}
 
 	private void RefreshBoxes()
@@ -271,7 +268,7 @@ public sealed class HotkeyView : UserControl, IComponentConnector
 			button.Content = "请按下组合键…";
 			button.Opacity = 1.0;
 			button.ClearValue(Control.ForegroundProperty);
-			button.BorderBrush = _accentBrush;
+			button.BorderBrush = ThemeService.AccentBrush(!IsDark);
 			button.BorderThickness = new Thickness(1.5);
 			button.Focus(FocusState.Programmatic);
 			HintText.Text = "正在录「" + TitleOf(tag) + "」：按下组合键，Esc 取消";

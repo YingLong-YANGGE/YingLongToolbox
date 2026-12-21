@@ -280,7 +280,7 @@ internal static class Localization
 				});
 			}
 		}
-		else if (!(textBlock.Tag is string text) || !(text == "raw"))
+		else if (!(textBlock.Tag is string text) || (text != "raw" && text != "yl-accent-raw"))
 		{
 			Set(node, textBlock.Text, (string value) =>
 			{

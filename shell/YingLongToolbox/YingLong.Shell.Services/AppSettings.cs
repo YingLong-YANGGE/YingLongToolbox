@@ -10,9 +10,11 @@ internal sealed class AppSettings
 
 	public List<string> TrayActions { get; set; } = new List<string>();
 
-	public string Material { get; set; } = "acrylic";
+	public string Material { get; set; } = "mica";
 
 	public string Theme { get; set; } = "dark";
+
+	public string AccentColor { get; set; } = "#D9B26C";
 
 	public string NavPlacement { get; set; } = "left";
 
@@ -61,4 +63,18 @@ internal sealed class AppSettings
 	public string PaletteLastQuery { get; set; } = "";
 
 	public string PaletteLastKey { get; set; } = "";
+
+	public int CountdownSeconds { get; set; } = 30;
+
+	public bool UseCustomFontColor { get; set; }
+
+	public string FontColor { get; set; } = "#FFFFFF";
+
+	public List<string> NavOrder { get; set; } = new List<string>();
+
+	public List<string> TrayActionOrder { get; set; } = new List<string>();
+
+	public List<string> TrayGroupOrder { get; set; } = new List<string>();
+
+	public Dictionary<string, List<string>> HubTabOrder { get; set; } = new Dictionary<string, List<string>>();
 }

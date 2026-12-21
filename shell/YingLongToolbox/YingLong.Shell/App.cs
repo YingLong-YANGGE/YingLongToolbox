@@ -76,6 +76,7 @@ public class App : Application, IXamlMetadataProvider
 	public App()
 	{
 		InitializeComponent();
+		OfficialTheme.RemoveLegacyAppOverrides();
 		UnhandledException += (object _, Microsoft.UI.Xaml.UnhandledExceptionEventArgs e) =>
 		{
 			CrashLog.Write("XamlUnhandled", e.Exception);

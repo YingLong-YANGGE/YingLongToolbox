@@ -6,6 +6,8 @@ public sealed record BackdropCustomization(bool UseCustomTint, Color TintColor, 
 {
 	public Color FallbackColor => BackdropSettings.DeriveFallbackColor(TintColor);
 
+	public bool HasEffectiveTint => UseCustomTint;
+
 	public static BackdropCustomization SystemDefault { get; } = new BackdropCustomization(UseCustomTint: false, BackdropSettings.DefaultTintColor, 0.6, 0.3);
 
 	public static BackdropCustomization TubaLook { get; } = new BackdropCustomization(UseCustomTint: true, Color.FromArgb(byte.MaxValue, byte.MaxValue, byte.MaxValue, byte.MaxValue), 0.0, 0.0);

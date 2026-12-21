@@ -18,9 +18,9 @@ public sealed class ToolAction : INotifyPropertyChanged
 
 	private string? _stateNote;
 
-	private static readonly FontFamily PhosphorIcons = new FontFamily("ms-appx:///Assets/Fonts/Phosphor-Heavy.ttf");
+	private static readonly FontFamily PhosphorIcons = new FontFamily("ms-appx:///Assets/Fonts/Phosphor-Heavy.ttf#Phosphor-Heavy");
 
-	private static readonly FontFamily FluentFilledIcons = new FontFamily("ms-appx:///Assets/Fonts/FluentSystemIcons-Filled.ttf");
+	private static readonly FontFamily FluentFilledIcons = new FontFamily("ms-appx:///Assets/Fonts/FluentSystemIcons-Filled.ttf#FluentSystemIcons-Filled");
 
 	private static readonly FontFamily SegoeIcons = new FontFamily("Segoe Fluent Icons,Segoe MDL2 Assets");
 
