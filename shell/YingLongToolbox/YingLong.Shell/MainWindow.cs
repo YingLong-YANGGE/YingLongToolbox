@@ -284,6 +284,40 @@ public sealed class MainWindow : Window, IComponentConnector
 		box.Height = 32.0;
 		box.CornerRadius = new CornerRadius(8.0);
 		Canvas.SetZIndex(box, 50);
+		AttachNavToggleToTitleBar();
+	}
+
+	private void AttachNavToggleToTitleBar()
+	{
+		if (AppTitleBar == null || NavToggleButton == null)
+		{
+			return;
+		}
+		if (VisualTreeHelper.GetParent(NavToggleButton) is Panel oldPanel && !ReferenceEquals(oldPanel, AppTitleBar))
+		{
+			oldPanel.Children.Remove(NavToggleButton);
+		}
+		else if (VisualTreeHelper.GetParent(NavToggleButton) is Border oldBorder && ReferenceEquals(oldBorder.Child, NavToggleButton))
+		{
+			oldBorder.Child = null;
+		}
+		if (!AppTitleBar.Children.Contains(NavToggleButton))
+		{
+			AppTitleBar.Children.Add(NavToggleButton);
+		}
+		Grid.SetRow(NavToggleButton, 0);
+		Grid.SetRowSpan(NavToggleButton, Math.Max(1, AppTitleBar.RowDefinitions.Count));
+		Grid.SetColumn(NavToggleButton, 0);
+		Grid.SetColumnSpan(NavToggleButton, Math.Max(1, AppTitleBar.ColumnDefinitions.Count));
+		NavToggleButton.HorizontalAlignment = HorizontalAlignment.Center;
+		NavToggleButton.VerticalAlignment = VerticalAlignment.Center;
+		NavToggleButton.Margin = new Thickness(0.0);
+		double toggleWidth = (NavToggleButton.Width > 0.0 && !double.IsNaN(NavToggleButton.Width)) ? NavToggleButton.Width : 34.0;
+		NavToggleButton.RenderTransform = new TranslateTransform
+		{
+			X = 0.0 - (180.0 + 10.0 + toggleWidth / 2.0)
+		};
+		Canvas.SetZIndex(NavToggleButton, 60);
 	}
 
 	private void AttachTitleBarBrand()
