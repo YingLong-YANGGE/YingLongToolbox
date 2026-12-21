@@ -2957,7 +2957,7 @@ internal static class LocalizationTables
 			("开机启动已打开：{0}", "Launch at sign-in on: {0}", "開機啟動已開啟：{0}"),
 			("关闭开机启动失败，可能被安全软件拦下了", "Could not turn off launch at sign-in; security software may have blocked it", "關閉開機啟動失敗，可能被安全軟體攔下了"),
 			("开机启动已关闭", "Launch at sign-in off", "開機啟動已關閉"),
-			("版本 1.0.0", "Version 1.0.0", "版本 1.0.0"),
+			("版本 1.1.0", "Version 1.1.0", "版本 1.1.0"),
 			("版本 {0}", "Version {0}", "版本 {0}"),
 			("面向 Windows 10 或 11 的本地桌面工具箱", "A local desktop toolbox for Windows 10 and 11", "面向 Windows 10 或 11 的本機桌面工具箱"),
 			("应龙工具箱把电源与启动、桌面与工具、常用与隐私、上网与电池、硬件与重装、开机启动项、系统维护和快捷设定集中在一个窗口里，让常用的系统操作更快、更直观。", "YingLong Toolbox brings power and startup, desktop and tools, common and privacy, network and battery, hardware and reinstall, startup items, system maintenance, and quick settings into one window, making everyday system tasks faster and clearer.", "應龍工具箱把電源與啟動、桌面與工具、常用與隱私、上網與電池、硬體與重裝、開機啟動項、系統維護與快捷設定集中在一個視窗裡，讓常用的系統操作更快、更直觀。"),

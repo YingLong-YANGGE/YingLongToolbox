@@ -544,7 +544,7 @@ public sealed partial class SettingsView
 			FontSize = 20.0,
 			FontWeight = FontWeights.SemiBold
 		});
-		string versionText = string.IsNullOrEmpty(_version) ? Localization.T("版本 1.0.0") : Localization.Fmt("版本 {0}", _version);
+		string versionText = string.IsNullOrEmpty(_version) ? Localization.T("版本 1.1.0") : Localization.Fmt("版本 {0}", _version);
 		TextBlock version = new TextBlock { Text = versionText, FontSize = 12.5, Opacity = 0.62 };
 		_rsAboutVersion = version;
 		idText.Children.Add(version);

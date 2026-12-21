@@ -2,7 +2,7 @@
 ; 由 tools\release.ps1 调用；标准安装版额外定义 IncludeSource 以打包全部源码。
 
 #ifndef MyVersion
-  #define MyVersion "1.0.0"
+  #define MyVersion "1.1.0"
 #endif
 
 #define MyAppName "应龙工具箱"
@@ -14,6 +14,12 @@ AppName={#MyAppName}
 AppVersion={#MyVersion}
 AppVerName={#MyAppName} {#MyVersion}
 AppPublisher=YingLong
+VersionInfoVersion={#MyVersion}.0
+VersionInfoTextVersion={#MyVersion}
+VersionInfoProductTextVersion={#MyVersion}
+VersionInfoProductName={#MyAppName}
+VersionInfoCompany=YingLong
+VersionInfoDescription={#MyAppName} 安装程序
 DefaultDirName={autopf}\应龙工具箱
 DefaultGroupName=应龙工具箱
 DisableProgramGroupPage=yes

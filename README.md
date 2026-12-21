@@ -2,7 +2,7 @@
 
 面向 Windows 10（19041+）和 Windows 11 x64 的本地系统工具箱。界面使用 WinUI 3，系统能力由 Rust 内核提供，外壳、后台服务与内核通过冻结的 `YL_*` C 导出契约对接。
 
-> **开源版本说明：**开源首发版本为 `1.0.0`。品牌资源、主题修复、中英安装器基础逻辑、图标修复和卸载清理等改动已从黄金主线回填，但开源线不把产品版本号同步为黄金线的 `2.2.0`；契约 ABI 版本独立维护。
+> **开源版本说明：**开源首发版本为 `1.0.0`，当前版本为 `1.1.0`。1.1.0 主要完成界面主题、页签、滚动条、三语和导航布局的全面适配，并修复左侧导航折叠按钮位置。品牌资源、主题修复、中英安装器基础逻辑、图标修复和卸载清理等改动已从黄金主线回填，但开源线不把产品版本号同步为黄金线的 `2.2.0`；契约 ABI 版本独立维护为 `100`。
 
 ## 功能概览
 
@@ -64,13 +64,13 @@ dotnet build service\YingLongService\YingLongService.csproj -c Release -p:Platfo
 
 ```powershell
 # 源码/开发包：自动传入未签名内核放行开关，不用于官方 Release
-./tools/release.ps1 -Version 1.0.0
+./tools/release.ps1 -Version 1.1.0
 
 # 官方签名包：使用本机 tools/signing 中的证书，并执行内核加载自检
-./tools/release.ps1 -Version 1.0.0 -Sign
+./tools/release.ps1 -Version 1.1.0 -Sign
 
 # 未安装 Inno Setup 时，只生成绿色免安装版
-./tools/release.ps1 -Version 1.0.0 -SkipInstaller
+./tools/release.ps1 -Version 1.1.0 -SkipInstaller
 
 # 指定其他内核 DLL 或备份目录
 ./tools/release.ps1 -KernelDllPath C:\path\YingLong.Core.dll -BackupDirectory C:\output
